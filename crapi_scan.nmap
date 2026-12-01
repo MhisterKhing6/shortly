@@ -1,0 +1,24 @@
+# Nmap 7.98 scan initiated Fri Nov 27 20:31:56 2026 as: nmap -sV -sC -oA crapi_scan 129.122.19.90
+Nmap scan report for 129.122.19.90
+Host is up (0.21s latency).
+Not shown: 997 filtered tcp ports (no-response)
+PORT    STATE  SERVICE  VERSION
+80/tcp  open   http     Microsoft HTTPAPI httpd 2.0 (SSDP/UPnP)
+|_http-server-header: Microsoft-HTTPAPI/2.0
+|_http-title: Not Found
+113/tcp closed ident
+443/tcp open   ssl/http Microsoft HTTPAPI httpd 2.0 (SSDP/UPnP)
+|_http-server-header: Microsoft-HTTPAPI/2.0
+|_ssl-date: 2026-11-27T20:34:42+00:00; +38s from scanner time.
+|_http-title: Not Found
+| ssl-cert: Subject: commonName=*.knust.edu.gh/organizationName=Kwame Nkrumah University of Science and Technology/countryName=GH
+| Subject Alternative Name: DNS:*.knust.edu.gh, DNS:knust.edu.gh
+| Not valid before: 2026-09-11T00:00:00
+|_Not valid after:  2027-02-11T23:59:59
+Service Info: OS: Windows; CPE: cpe:/o:microsoft:windows
+
+Host script results:
+|_clock-skew: 37s
+
+Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .
+# Nmap done at Fri Nov 27 20:34:05 2026 -- 1 IP address (1 host up) scanned in 128.95 seconds

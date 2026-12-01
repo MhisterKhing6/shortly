@@ -4,6 +4,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,9 +19,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import shortly.mandmcorp.dev.shortly.annotation.TrackUserAction;
+import shortly.mandmcorp.dev.shortly.dto.request.BulkSmsRequest;
 import shortly.mandmcorp.dev.shortly.dto.request.CallCenterUpdateRequest;
+import shortly.mandmcorp.dev.shortly.dto.response.BulkSmsResponse;
 import shortly.mandmcorp.dev.shortly.dto.response.CallCenterStatsResponse;
 import shortly.mandmcorp.dev.shortly.model.Parcel;
+import shortly.mandmcorp.dev.shortly.service.notification.sms.BulkSmsService;
 import shortly.mandmcorp.dev.shortly.service.parcel.ParcelServiceInterface;
 
 @RestController
@@ -30,6 +34,7 @@ import shortly.mandmcorp.dev.shortly.service.parcel.ParcelServiceInterface;
 public class CallCenterController {
 
     private final ParcelServiceInterface parcelService;
+    private final BulkSmsService bulkSmsService;
 
     @GetMapping("/parcels/uncalled")
     @Operation(summary = "Get parcels not called by call center",
@@ -107,5 +112,22 @@ public class CallCenterController {
     @TrackUserAction(action = "VIEW_CALL_CENTER_STATS", description = "Call center agent viewed call center statistics")
     public CallCenterStatsResponse getCallCenterStats() {
         return parcelService.getCallCenterStats();
+    }
+
+    @PostMapping("/sms")
+    @Operation(summary = "Send an SMS to a list of phone numbers",
+               description = "Sends one plain (non-OTP) message through MNotify to every number given. Numbers are normalised to "
+                       + "+<country code> form (0241234567 -> +233241234567); invalid ones are skipped and listed in invalidNumbers, "
+                       + "duplicates are dropped. accepted=true means MNotify accepted the message.")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "MNotify answered; check accepted and providerMessage"),
+        @ApiResponse(responseCode = "400", description = "Missing message, empty list, or no valid number"),
+        @ApiResponse(responseCode = "403", description = "Only ADMIN, MANAGER and CALLCENTER may send"),
+        @ApiResponse(responseCode = "502", description = "MNotify could not be reached")
+    })
+    @TrackUserAction(action = "SEND_BULK_SMS", description = "Sent an SMS to a list of phone numbers")
+    public BulkSmsResponse sendSms(@RequestBody @Valid BulkSmsRequest request) {
+        return bulkSmsService.send(request);
     }
 }
