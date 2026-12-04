@@ -9,6 +9,8 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.CompoundIndexDefinition;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.index.IndexDefinition;
+import org.springframework.data.mongodb.core.index.PartialIndexFilter;
+import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Component;
 
 import lombok.extern.slf4j.Slf4j;
@@ -59,6 +61,35 @@ public class IndexInitializer implements ApplicationRunner {
         ensure("distance_cache", new Index().on("key", Sort.Direction.ASC).unique().named("key_unique"));
         ensure("customer_delivery_requests", new Index().on("paystackReference", Sort.Direction.ASC).unique().sparse().named("reference_unique"));
         ensure("vendor_applications", compound("phone_created_idx", "phoneNumber", "createdAt"));
+        // Fleet (SOP Vol. 7)
+        ensure("fleet_vehicles", compound("company_asset_unique", "companyId", "assetId").unique());
+        ensure("fleet_vehicles", compound("company_plate_unique", "companyId", "plateNumber").unique().sparse());
+        ensure("fleet_vehicles", compound("company_office_status_idx", "companyId", "officeId", "status"));
+        ensure("fleet_vehicles", new Index().on("defaultRiderId", Sort.Direction.ASC).sparse().named("default_rider_idx"));
+        ensure("fleet_vehicle_events", compound("vehicle_at_idx", "vehicleId", "at"));
+        ensure("fleet_documents", compound("owner_type_idx", "ownerId", "docType", "replacedById"));
+        ensure("fleet_documents", compound("company_expiry_idx", "companyId", "expiresOn"));
+        // One open check-out per vehicle and per rider, even under concurrent requests.
+        ensure("fleet_checkouts", new Index().on("vehicleId", Sort.Direction.ASC).unique()
+                .partial(PartialIndexFilter.of(Criteria.where("status").is("OUT"))).named("vehicle_open_unique"));
+        ensure("fleet_checkouts", new Index().on("riderId", Sort.Direction.ASC).unique()
+                .partial(PartialIndexFilter.of(Criteria.where("status").is("OUT"))).named("rider_open_unique"));
+        ensure("fleet_checkouts", compound("company_office_date_idx", "companyId", "officeId", "date"));
+        ensure("fleet_inspections", compound("rider_date_idx", "riderId", "date", "at"));
+        ensure("fleet_inspections", compound("company_office_date_idx", "companyId", "officeId", "date"));
+        ensure("fleet_defects", compound("vehicle_status_idx", "vehicleId", "status"));
+        ensure("fleet_defects", compound("company_office_status_idx", "companyId", "officeId", "status"));
+        ensure("fleet_work_orders", compound("vehicle_status_idx", "vehicleId", "status"));
+        ensure("fleet_incidents", compound("company_office_at_idx", "companyId", "officeId", "at"));
+        ensure("fleet_incidents", compound("rider_at_idx", "riderId", "at"));
+        ensure("fleet_fuel", compound("vehicle_at_idx", "vehicleId", "at"));
+        ensure("fleet_fuel", new Index().on("fuelRequestId", Sort.Direction.ASC).unique().sparse().named("fuel_request_unique"));
+        ensure("fleet_transfers", compound("company_status_idx", "companyId", "status"));
+        ensure("fleet_observations", compound("rider_at_idx", "riderId", "at"));
+        // Rider app: phone GPS points (id = riderId_at, so resends are duplicates) kept 90 days; push devices
+        ensure("rider_locations", compound("rider_at_idx", "riderId", "at"));
+        ensure("rider_locations", new Index().on("atDate", Sort.Direction.ASC).expire(Duration.ofDays(90)).named("ttl_90d"));
+        ensure("rider_devices", new Index().on("riderId", Sort.Direction.ASC).named("rider_idx"));
     }
 
     private static Index compound(String name, String... fields) {

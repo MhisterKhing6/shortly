@@ -12,4 +12,10 @@ public class FuelRequestUpdateDto {
     private String tank;
     private Double amount;
     private FuelRequestStatus status;
+
+    /** Fleet: vehicle being fuelled (optional until the rider app always sends it). */
+    private String vehicleId;
+    private Double odometerKm;
+    private Double litres;
+    private String receiptUrl;
 }

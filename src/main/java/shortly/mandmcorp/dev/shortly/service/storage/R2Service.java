@@ -61,4 +61,13 @@ public class R2Service {
         if (base64Images == null || base64Images.isEmpty()) return Collections.emptyList();
         return base64Images.stream().map(this::uploadBase64Image).collect(Collectors.toList());
     }
+
+    /** Uploads raw bytes under {@code key} and returns the public URL. */
+    public String upload(byte[] bytes, String key, String contentType) {
+        r2Client.putObject(
+                PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType).build(),
+                RequestBody.fromBytes(bytes));
+        String base = publicBaseUrl.endsWith("/") ? publicBaseUrl.substring(0, publicBaseUrl.length() - 1) : publicBaseUrl;
+        return base + "/" + key;
+    }
 }

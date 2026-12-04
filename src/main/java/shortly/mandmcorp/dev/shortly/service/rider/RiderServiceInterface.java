@@ -235,4 +235,7 @@ public interface RiderServiceInterface {
      */
     Page<shortly.mandmcorp.dev.shortly.model.FuelRequest> getRiderFuelRequests(Pageable pageable);
 
+
+    /** Incident handover: moves the open parcels of these assignments to the rescue rider. Returns the moved parcel ids. */
+    List<String> handoverParcels(List<String> assignmentIds, String fromRiderId, shortly.mandmcorp.dev.shortly.model.User toRider, String reason);
 }

@@ -95,6 +95,9 @@ public class RiderServiceImplementation implements RiderServiceInterface {
     private final org.springframework.transaction.support.TransactionTemplate transactionTemplate;
     private final shortly.mandmcorp.dev.shortly.service.common.IdempotencyService idempotencyService;
     private final shortly.mandmcorp.dev.shortly.service.customer.CustomerLinkService customerLinks;
+    private final shortly.mandmcorp.dev.shortly.service.fleet.InspectionService fleetGate;
+    private final shortly.mandmcorp.dev.shortly.service.notification.push.RiderNotifier riderNotifier;
+    private final shortly.mandmcorp.dev.shortly.service.fleet.FuelService fleetFuel;
 
     public RiderServiceImplementation(DeliveryAssignmentsRepository deliveryAssignmentsRepository, UserRepository userRepository, ParcelRepository parcelRepository,
         @Qualifier("smsNotification") NotificationInterface notification, ParcelMapper parcelMapper, MongoTemplate mongoTemplate,
@@ -105,7 +108,10 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         shortly.mandmcorp.dev.shortly.service.driverpay.DriverPaymentService driverPaymentService,
         org.springframework.transaction.support.TransactionTemplate transactionTemplate,
         shortly.mandmcorp.dev.shortly.service.common.IdempotencyService idempotencyService,
-        shortly.mandmcorp.dev.shortly.service.customer.CustomerLinkService customerLinks) {
+        shortly.mandmcorp.dev.shortly.service.customer.CustomerLinkService customerLinks,
+        @org.springframework.context.annotation.Lazy shortly.mandmcorp.dev.shortly.service.fleet.InspectionService fleetGate,
+        shortly.mandmcorp.dev.shortly.service.notification.push.RiderNotifier riderNotifier,
+        @org.springframework.context.annotation.Lazy shortly.mandmcorp.dev.shortly.service.fleet.FuelService fleetFuel) {
         this.deliveryAssignmentsRepository = deliveryAssignmentsRepository;
         this.userRepository = userRepository;
         this.parcelRepository = parcelRepository;
@@ -124,6 +130,9 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         this.transactionTemplate = transactionTemplate;
         this.idempotencyService = idempotencyService;
         this.customerLinks = customerLinks;
+        this.fleetGate = fleetGate;
+        this.riderNotifier = riderNotifier;
+        this.fleetFuel = fleetFuel;
     }
 
     /**
@@ -191,22 +200,24 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         return idempotencyService.run("assign-parcels", idempotencyKey,
             () -> {
                 List<NotificationRequestTemplate> sms = new ArrayList<>();
+                List<Runnable> afterCommit = new ArrayList<>();
                 UserResponse result;
                 try {
-                    result = transactionTemplate.execute(tx -> doAssign(assignmentRequest, sms));
+                    result = transactionTemplate.execute(tx -> doAssign(assignmentRequest, sms, afterCommit));
                 } catch (org.springframework.dao.DataAccessException e) {
                     // Write conflict: someone else changed one of these parcels at the same moment.
                     log.warn("Assignment conflict: {}", e.getMessage());
                     throw conflict("These parcels were just changed by someone else; reload and try again");
                 }
                 sms.forEach(notification::send);
+                afterCommit.forEach(Runnable::run);
                 return result;
             },
             r -> List.of(r.getMessage()),
             rec -> new UserResponse(rec.getMessage() != null ? rec.getMessage() : "Parcels assigned successfully", null));
     }
 
-    private UserResponse doAssign(DeliveryAssignmentRequest assignmentRequest, List<NotificationRequestTemplate> sms) {
+    private UserResponse doAssign(DeliveryAssignmentRequest assignmentRequest, List<NotificationRequestTemplate> sms, List<Runnable> afterCommit) {
         User frontDesk = CurrentUser.get();
         log.info("Assigning {} parcels to rider: {}", assignmentRequest.getParcelIds().size(), assignmentRequest.getRiderId());
 
@@ -220,6 +231,8 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         if(riderOfficeId == null) {
             throw new EntityNotFound("Rider has no assigned office");
         }
+        // Fleet readiness gate (SOP Vol. 7): BLOCK policy refuses an unready rider, WARN lets it through flagged.
+        shortly.mandmcorp.dev.shortly.service.fleet.InspectionService.GateResult gate = fleetGate.assignmentGate(rider);
 
         List<User> managers = userRepository.findByRoleAndOfficeIdsContaining(UserRole.MANAGER, riderOfficeId);
         User officeManager = !managers.isEmpty() ? managers.get(0) : rider;
@@ -294,6 +307,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
             DeliveryAssignments old = currentActive.get(parcelId);
             if (old != null) {
                 removeFromAssignment(old, parcelId, "Reassigned to " + rider.getName());
+                notifyParcelMoved(old, parcelId);
             }
             // Claim the parcel: only if nobody else claimed it since we read it.
             Criteria free = new Criteria().orOperator(
@@ -329,12 +343,99 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         }
         assignment.setUpdatedAt(System.currentTimeMillis());
         assignment.setAmount(assignment.getDeliveryCost() + assignment.getInboundCost());
+        if (gate.override()) assignment.setFleetOverride(true);
         deliveryAssignmentsRepository.save(assignment);
         log.info("Assigned {} parcels to rider: {}", newParcels.size(), rider.getName());
-        sms.add(NotificationRequestTemplate.builder().body(NotificationUtil.genrateRiderAssMsg(rider.getName(), newParcels.size()))
-            .to(rider.getPhoneNumber()).build());
+        int count = newParcels.size();
+        String stationName = officeRepository.findById(officeId).map(o -> o.getName()).orElse("the station");
+        afterCommit.add(() -> riderNotifier.notify(rider, "New deliveries",
+            count + (count == 1 ? " parcel from " : " parcels from ") + stationName, "/rider/dashboard",
+            NotificationUtil.genrateRiderAssMsg(rider.getName(), count)));
 
         return new UserResponse("Parcels assigned successfully", rider.getPhoneNumber());
+    }
+
+    /** Tells the rider who lost a parcel (reassigned, cancelled, handed over). Push only; no SMS fallback. */
+    private void notifyParcelMoved(DeliveryAssignments from, String parcelId) {
+        if (from == null || from.getRiderInfo() == null || from.getRiderInfo().getRiderId() == null) return;
+        userRepository.findById(from.getRiderInfo().getRiderId()).ifPresent(r ->
+            riderNotifier.notify(r, "Delivery changed", "Parcel " + parcelId + " was moved to another rider", "/rider/dashboard", null));
+    }
+
+    /**
+     * Incident handover (fleet Part F): moves every open parcel of the given assignments from the
+     * original rider to the rescue rider, like a reassignment, without the readiness gate on the
+     * original rider. The original assignment keeps the parcels in removedParcels as history.
+     */
+    @Override
+    @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN', 'SUPERADMIN')")
+    public List<String> handoverParcels(List<String> assignmentIds, String fromRiderId, User toRider, String reason) {
+        List<String> moved = new ArrayList<>();
+        try {
+            transactionTemplate.executeWithoutResult(tx -> {
+                long now = System.currentTimeMillis();
+                RiderInfo rescueInfo = RiderInfo.builder().riderId(toRider.getUserId()).riderName(toRider.getName())
+                    .riderPhoneNumber(toRider.getPhoneNumber()).build();
+                for (String aid : new java.util.LinkedHashSet<>(assignmentIds)) {
+                    DeliveryAssignments from = deliveryAssignmentsRepository.findById(aid)
+                        .orElseThrow(() -> new EntityNotFound("Assignment not found: " + aid));
+                    if (from.getRiderInfo() == null || !fromRiderId.equals(from.getRiderInfo().getRiderId())) {
+                        throw conflict("Assignment " + aid + " is no longer with this rider");
+                    }
+                    if (from.getStatus() != DeliveryStatus.ASSIGNED && from.getStatus() != DeliveryStatus.ACCEPTED
+                            && from.getStatus() != DeliveryStatus.PICKED_UP) {
+                        throw conflict("Assignment " + aid + " is " + from.getStatus().name().toLowerCase());
+                    }
+                    List<ParcelInfo> open = from.getParcels() == null ? List.of() : from.getParcels().stream()
+                        .filter(p -> !p.isDelivered() && !p.isReturned()).map(p -> p).toList();
+                    if (open.isEmpty()) continue;
+                    String toId = generateDailyAssignmentId(toRider.getUserId(), now, from.getOfficeId());
+                    DeliveryAssignments to = deliveryAssignmentsRepository.findById(toId).orElse(null);
+                    if (to == null) {
+                        to = new DeliveryAssignments();
+                        to.setAssignmentId(toId);
+                        to.setRiderInfo(rescueInfo);
+                        to.setOfficeId(from.getOfficeId());
+                        to.setCompanyId(from.getCompanyId());
+                        to.setConfirmationCode("");
+                        to.setAssignedAt(now);
+                        to.setCreatedAt(now);
+                        to.setParcels(new ArrayList<>());
+                        to.setStatus(DeliveryStatus.ASSIGNED);
+                    } else if (to.getStatus() != DeliveryStatus.ASSIGNED && to.getStatus() != DeliveryStatus.ACCEPTED
+                            && to.getStatus() != DeliveryStatus.PICKED_UP) {
+                        to.setStatus(DeliveryStatus.ASSIGNED);
+                    }
+                    if (to.getParcels() == null) to.setParcels(new ArrayList<>());
+                    for (ParcelInfo p : new ArrayList<>(open)) {
+                        long claimed = mongoTemplate.updateFirst(
+                            new Query(Criteria.where("_id").is(p.getParcelId()).and("activeAssignmentId").in(aid, null)),
+                            new Update().set("activeAssignmentId", toId).set("parcelAssigned", true)
+                                .set("riderId", toRider.getUserId()).set("riderInfo", rescueInfo),
+                            Parcel.class).getModifiedCount();
+                        if (claimed == 0) throw conflict(p.getParcelId() + " was just changed by someone else; reload and try again");
+                        removeFromAssignment(from, p.getParcelId(), reason);
+                        to.getParcels().add(p);
+                        to.setInboundCost(to.getInboundCost() + p.getInboundCost());
+                        to.setDeliveryCost(to.getDeliveryCost() + p.getDeliveryCost());
+                        moved.add(p.getParcelId());
+                    }
+                    to.setAmount(to.getDeliveryCost() + to.getInboundCost());
+                    to.setUpdatedAt(now);
+                    deliveryAssignmentsRepository.save(to);
+                }
+            });
+        } catch (org.springframework.dao.DataAccessException e) {
+            log.warn("Handover conflict: {}", e.getMessage());
+            throw conflict("These parcels were just changed by someone else; reload and try again");
+        }
+        if (!moved.isEmpty()) {
+            riderNotifier.notify(toRider, "New deliveries", moved.size() + (moved.size() == 1 ? " parcel" : " parcels") + " handed over to you",
+                "/rider/dashboard", NotificationUtil.genrateRiderAssMsg(toRider.getName(), moved.size()));
+            userRepository.findById(fromRiderId).ifPresent(r -> riderNotifier.notify(r, "Delivery changed",
+                moved.size() + (moved.size() == 1 ? " parcel was" : " parcels were") + " moved to " + toRider.getName(), "/rider/dashboard", null));
+        }
+        return moved;
     }
 
     /** The parcel's active (ASSIGNED, ACCEPTED or PICKED_UP) assignment where it isn't finished, or null. */
@@ -1443,6 +1544,19 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         if (updateRequest.getRiderInfo() != null) {
             if (isRider) throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.FORBIDDEN, "Only a manager can reassign parcels");
+            String newRiderId = updateRequest.getRiderInfo().getRiderId();
+            String oldRiderId = assignment.getRiderInfo() != null ? assignment.getRiderInfo().getRiderId() : null;
+            if (newRiderId != null && !newRiderId.equals(oldRiderId)) {
+                User newRider = userRepository.findById(newRiderId).orElseThrow(() -> new EntityNotFound("Rider not found"));
+                if (fleetGate.assignmentGate(newRider).override()) assignment.setFleetOverride(true);
+                if (oldRiderId != null) {
+                    userRepository.findById(oldRiderId).ifPresent(r -> riderNotifier.notify(r, "Delivery changed",
+                        "Your deliveries on " + assignment.getAssignmentId() + " were moved to another rider", "/rider/dashboard", null));
+                }
+                riderNotifier.notify(newRider, "New deliveries",
+                    (assignment.getParcels() == null ? 0 : assignment.getParcels().size()) + " parcels assigned to you", "/rider/dashboard",
+                    NotificationUtil.genrateRiderAssMsg(newRider.getName(), assignment.getParcels() == null ? 0 : assignment.getParcels().size()));
+            }
             assignment.setRiderInfo(updateRequest.getRiderInfo());
         }
 
@@ -1721,6 +1835,8 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         fuelRequest.setAttendantPhoneNumber(request.getAttendantNumber());
         fuelRequest.setNotes(request.getNotes());
         fuelRequest.setTank(request.getTank());
+        fuelRequest.setVehicleId(request.getVehicleId());
+        fuelRequest.setOdometerKm(request.getOdometerKm());
         String notifyFuelRequestMessage = NotificationUtil.generateFuelRequest(riderInfo.getRiderName(), office.getName());
         NotificationRequestTemplate notify = NotificationRequestTemplate.builder().body(notifyFuelRequestMessage)
                 .to("+233504040228").build();
@@ -1763,6 +1879,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
     public FuelRequest updateFuelRequest(String fuelRequestId, FuelRequestUpdateDto request) {
         FuelRequest fuelRequest = fuelRequestRepository.findById(fuelRequestId)
                 .orElseThrow(() -> new EntityNotFound("Fuel request not found"));
+        FuelRequestStatus before = fuelRequest.getStatus();
 
         if (request.getStation() != null) fuelRequest.setStation(request.getStation());
         if (request.getFuelStationNumber() != null) fuelRequest.setFuleStationPhoneNumber(request.getFuelStationNumber());
@@ -1771,8 +1888,29 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         if (request.getAmount() != null) fuelRequest.setAmount(request.getAmount());
         if (request.getStatus() != null) fuelRequest.setStatus(request.getStatus());
         if (request.getTank() != null) fuelRequest.setTank(request.getTank());
+        if (request.getVehicleId() != null) fuelRequest.setVehicleId(request.getVehicleId());
+        if (request.getOdometerKm() != null) fuelRequest.setOdometerKm(request.getOdometerKm());
+        if (request.getLitres() != null) fuelRequest.setLitres(request.getLitres());
+        if (request.getReceiptUrl() != null) fuelRequest.setReceiptUrl(request.getReceiptUrl());
 
-        return fuelRequestRepository.save(fuelRequest);
+        // Paid with the vehicle details: record the fill-up on the vehicle (fleet Part G).
+        if (fuelRequest.getStatus() == FuelRequestStatus.APPROVED && fuelRequest.getFuelEntryId() == null
+                && fuelRequest.getVehicleId() != null && fuelRequest.getOdometerKm() != null
+                && fuelRequest.getLitres() != null && fuelRequest.getAmount() != null) {
+            fuelRequest.setFuelEntryId(fleetFuel.recordForRequest(fuelRequest).getId());
+        }
+        FuelRequest saved = fuelRequestRepository.save(fuelRequest);
+
+        if (request.getStatus() != null && request.getStatus() != before && fuelRequest.getRiderInfo() != null
+                && (request.getStatus() == FuelRequestStatus.APPROVED || request.getStatus() == FuelRequestStatus.REJECTED)) {
+            boolean approved = request.getStatus() == FuelRequestStatus.APPROVED;
+            String body = approved
+                ? (fuelRequest.getAmount() != null ? String.format("GHS %.2f approved", fuelRequest.getAmount()) : "Your fuel request was approved")
+                : "Your fuel request was rejected" + (fuelRequest.getNotes() != null ? ": " + fuelRequest.getNotes() : "");
+            userRepository.findById(fuelRequest.getRiderInfo().getRiderId()).ifPresent(r -> riderNotifier.notify(r,
+                approved ? "Fuel request approved" : "Fuel request rejected", body, "/rider/fuel-request", null));
+        }
+        return saved;
     }
 
 }

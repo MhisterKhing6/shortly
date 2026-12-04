@@ -18,4 +18,8 @@ public class FuelRequestDto {
     private String notes;
 
     private String tank;
+
+    /** Fleet: vehicle being fuelled (optional until the rider app always sends it). */
+    private String vehicleId;
+    private Double odometerKm;
 }

@@ -37,6 +37,14 @@ public class FuelRequest {
 
     private String attendantPhoneNumber;
 
+    /** Fleet link (SOP Vol. 7 Part G): the vehicle fuelled, its odometer, litres and receipt. */
+    private String vehicleId;
+    private Double odometerKm;
+    private Double litres;
+    private String receiptUrl;
+    /** Fleet fuel entry created when the request was paid with the vehicle details. */
+    private String fuelEntryId;
+
     @CreatedDate
     private Long createdAt;
 
