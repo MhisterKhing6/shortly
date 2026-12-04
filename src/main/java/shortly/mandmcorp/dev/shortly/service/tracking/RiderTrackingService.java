@@ -32,10 +32,15 @@ public class RiderTrackingService {
 
     private final UserRepository userRepository;
     private final JimiApiService jimiApiService;
+    private final PhoneLocationService phoneLocations;
 
-    public RiderTrackingService(UserRepository userRepository, JimiApiService jimiApiService) {
+    /** A tracker gap longer than this is filled with phone points. */
+    private static final long TRACK_GAP_MS = 5 * 60_000L;
+
+    public RiderTrackingService(UserRepository userRepository, JimiApiService jimiApiService, PhoneLocationService phoneLocations) {
         this.userRepository = userRepository;
         this.jimiApiService = jimiApiService;
+        this.phoneLocations = phoneLocations;
     }
 
     // A leading '+' in a query param is decoded as ' ' by URL parsers; restore it.
@@ -70,20 +75,64 @@ public class RiderTrackingService {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public RiderLocationResponse getRiderLocationByPhone(String phoneNumber) {
         User rider = requireRider(phoneNumber);
+        shortly.mandmcorp.dev.shortly.model.fleet.RiderLocationPoint phone = phoneLocations.latest(rider.getUserId());
 
         if (rider.getDeviceImei() == null || rider.getDeviceImei().isBlank()) {
-            throw new ResponseStatusException(HttpStatusCode.valueOf(422), "Rider has no GPS device assigned");
+            if (phone != null) return fromPhone(rider, phone);
+            throw new ResponseStatusException(HttpStatusCode.valueOf(422), "Rider has no GPS device assigned and no phone location yet");
         }
 
-        JsonNode result = jimiApiService.getDeviceLocation(rider.getDeviceImei());
-        JsonNode locationNode = extractFirstLocation(result, rider.getDeviceImei());
+        RiderLocationResponse tracker;
+        try {
+            JsonNode result = jimiApiService.getDeviceLocation(rider.getDeviceImei());
+            JsonNode locationNode = extractFirstLocation(result, rider.getDeviceImei());
+            tracker = JimiApiService.parseLocationNode(locationNode)
+                    .riderId(rider.getUserId())
+                    .riderName(rider.getName())
+                    .riderPhoneNumber(rider.getPhoneNumber())
+                    .deviceImei(rider.getDeviceImei())
+                    .source("TRACKER")
+                    .build();
+        } catch (ResponseStatusException e) {
+            if (phone != null) return fromPhone(rider, phone);
+            throw e;
+        }
+        return newest(rider, tracker, phone);
+    }
 
-        return JimiApiService.parseLocationNode(locationNode)
+    /** The newer of the tracker fix and the phone fix. */
+    private RiderLocationResponse newest(User rider, RiderLocationResponse tracker, shortly.mandmcorp.dev.shortly.model.fleet.RiderLocationPoint phone) {
+        if (phone == null) return tracker;
+        Long trackerAt = parseUtcMs(tracker == null ? null : tracker.getGpsTime());
+        boolean trackerUsable = tracker != null && tracker.getLat() != null && tracker.getLng() != null;
+        if (!trackerUsable || trackerAt == null || phone.getAt() > trackerAt) return fromPhone(rider, phone);
+        return tracker;
+    }
+
+    private RiderLocationResponse fromPhone(User rider, shortly.mandmcorp.dev.shortly.model.fleet.RiderLocationPoint p) {
+        return RiderLocationResponse.builder()
                 .riderId(rider.getUserId())
                 .riderName(rider.getName())
                 .riderPhoneNumber(rider.getPhoneNumber())
                 .deviceImei(rider.getDeviceImei())
+                .lat(p.getLat())
+                .lng(p.getLng())
+                .speed(p.getSpeed())
+                .accuracy(p.getAccuracy())
+                .gpsTime(PhoneLocationService.UTC_TIME.format(java.time.Instant.ofEpochMilli(p.getAt())))
+                .located(true)
+                .source("PHONE")
                 .build();
+    }
+
+    private static Long parseUtcMs(String time) {
+        if (time == null || time.isBlank()) return null;
+        try {
+            return java.time.LocalDateTime.parse(time.trim(), java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                    .toInstant(java.time.ZoneOffset.UTC).toEpochMilli();
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
     }
 
     private JsonNode extractFirstLocation(JsonNode result, String imei) {
@@ -111,16 +160,23 @@ public class RiderTrackingService {
 
     /** Track lookup without the access check; callers must have checked scope already. */
     public RiderTrackResponse fetchTrack(User rider, String beginTime, String endTime) {
+        Long begin = parseUtcMs(beginTime), end = parseUtcMs(endTime);
+        List<RiderTrackResponse.TrackPoint> phone = begin != null && end != null
+                ? phoneLocations.track(rider.getUserId(), begin, end) : List.of();
         if (rider.getDeviceImei() == null || rider.getDeviceImei().isBlank()) {
-            throw new ResponseStatusException(HttpStatusCode.valueOf(422), "Rider has no GPS device assigned");
+            if (!phone.isEmpty()) {
+                return RiderTrackResponse.builder().riderId(rider.getUserId()).riderName(rider.getName()).trackPoints(phone).build();
+            }
+            throw new ResponseStatusException(HttpStatusCode.valueOf(422), "Rider has no GPS device assigned and no phone locations for this period");
         }
 
         JsonNode result = jimiApiService.getDeviceTrack(rider.getDeviceImei(), beginTime, endTime);
 
-        List<RiderTrackResponse.TrackPoint> points = new ArrayList<>();
+        List<RiderTrackResponse.TrackPoint> tracker = new ArrayList<>();
         if (result != null && result.isArray()) {
-            result.forEach(node -> points.add(JimiApiService.parseTrackPoint(node)));
+            result.forEach(node -> tracker.add(JimiApiService.parseTrackPoint(node)));
         }
+        List<RiderTrackResponse.TrackPoint> points = fillGaps(tracker, phone, begin, end);
 
         return RiderTrackResponse.builder()
                 .riderId(rider.getUserId())
@@ -128,6 +184,34 @@ public class RiderTrackingService {
                 .deviceImei(rider.getDeviceImei())
                 .trackPoints(points)
                 .build();
+    }
+
+    /**
+     * Tracker points, plus phone points for any stretch of more than 5 minutes (including the start
+     * and end of the period) where the tracker has none. Sorted by time.
+     */
+    static List<RiderTrackResponse.TrackPoint> fillGaps(List<RiderTrackResponse.TrackPoint> tracker,
+            List<RiderTrackResponse.TrackPoint> phone, Long begin, Long end) {
+        if (phone.isEmpty()) return tracker;
+        List<Long> times = new ArrayList<>();
+        for (RiderTrackResponse.TrackPoint p : tracker) {
+            Long t = parseUtcMs(p.getGpsTime());
+            if (t != null) times.add(t);
+        }
+        java.util.Collections.sort(times);
+        List<RiderTrackResponse.TrackPoint> out = new ArrayList<>(tracker);
+        for (RiderTrackResponse.TrackPoint p : phone) {
+            Long t = parseUtcMs(p.getGpsTime());
+            if (t == null) continue;
+            int i = java.util.Collections.binarySearch(times, t);
+            if (i >= 0) continue;
+            int ins = -i - 1;
+            long prev = ins > 0 ? times.get(ins - 1) : (begin != null ? begin - TRACK_GAP_MS - 1 : Long.MIN_VALUE / 2);
+            long next = ins < times.size() ? times.get(ins) : (end != null ? end + TRACK_GAP_MS + 1 : Long.MAX_VALUE / 2);
+            if (next - prev > TRACK_GAP_MS) out.add(p);
+        }
+        out.sort(java.util.Comparator.comparing(p -> String.valueOf(p.getGpsTime())));
+        return out;
     }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
@@ -179,11 +263,14 @@ public class RiderTrackingService {
             RiderLocationResponse.RiderLocationResponseBuilder b = node != null
                     ? JimiApiService.parseLocationNode(node)
                     : RiderLocationResponse.builder().located(false);
-            out.add(b.riderId(rider.getUserId())
+            RiderLocationResponse tracker = b.riderId(rider.getUserId())
                     .riderName(rider.getName())
                     .riderPhoneNumber(rider.getPhoneNumber())
                     .deviceImei(rider.getDeviceImei())
-                    .build());
+                    .source(node != null ? "TRACKER" : null)
+                    .build();
+            shortly.mandmcorp.dev.shortly.model.fleet.RiderLocationPoint phone = phoneLocations.latest(rider.getUserId());
+            out.add(node == null ? (phone != null ? fromPhone(rider, phone) : tracker) : newest(rider, tracker, phone));
         }
         return out;
     }

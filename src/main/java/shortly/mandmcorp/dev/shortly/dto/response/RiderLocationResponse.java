@@ -17,4 +17,8 @@ public class RiderLocationResponse {
     private String accStatus;
     private String gpsTime;
     private Boolean located;
+    /** TRACKER (bike GPS device) or PHONE (rider app), whichever fix is newest. */
+    private String source;
+    /** Phone fixes only: accuracy in metres. */
+    private Double accuracy;
 }
