@@ -329,7 +329,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
 
             String notifyReceiverSmsMessage = NotificationUtil.generateAssignmentMessgeCustomer(officeManager.getPhoneNumber(), rider.getName(), confirmationCode, parcel.getReceiverName(), parcel.getParcelId());
             sms.add(NotificationRequestTemplate.builder().body(customerLinks.appendLink(notifyReceiverSmsMessage, parcel))
-                .to(parcel.getRecieverPhoneNumber()).otp(true).build());
+                .to(parcel.getRecieverPhoneNumber()).build());
         }
 
         if (newParcels.isEmpty()) {
@@ -1170,7 +1170,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
 
         String notifyReceiverSmsMessage = NotificationUtil.generateAssignmentMessgeCustomer(riderPhone, riderName, assignment.getConfirmationCode(), receiverName, parcelId);
         NotificationRequestTemplate notify = NotificationRequestTemplate.builder().body(notifyReceiverSmsMessage)
-        .to(receiverPhone).otp(true).build();
+        .to(receiverPhone).build();
         notification.send(notify);
         return UserResponse.builder().message("Successful sent").build();
     }

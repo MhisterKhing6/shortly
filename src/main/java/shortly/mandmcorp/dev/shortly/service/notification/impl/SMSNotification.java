@@ -44,9 +44,6 @@ public class SMSNotification implements NotificationInterface {
                 "is_schedule", false,
                 "schedule_date", ""
             ));
-           if (notify.isOtp()) {
-               requestBody.put("sms_type", "otp");
-           }
            String uri = mNotifyConfig.getBaseUrl() + "/quick?key=" + mNotifyConfig.getAccessKey();
            log.info("Sending SMS request to: {}", uri);
            log.info("Request body: {}", requestBody);

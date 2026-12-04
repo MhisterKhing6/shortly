@@ -571,7 +571,7 @@ public class DriverPaymentService {
         mongoTemplate.updateFirst(new Query(Criteria.where("_id").is(payoutId)),
                 new Update().set("confirmationCode", code).set("confirmationCodeSentAt", System.currentTimeMillis()),
                 DriverPayout.class);
-        notification.send(NotificationRequestTemplate.builder().to(to).otp(true)
+        notification.send(NotificationRequestTemplate.builder().to(to)
                 .body("Hello " + payout.getDriverName() + ", you have been paid GHC "
                         + String.format("%.2f", payout.getNetAmount()) + " (receipt " + payout.getReceiptNo()
                         + "). Give this code to the station only once you have the money: " + code)

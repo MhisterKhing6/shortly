@@ -139,7 +139,7 @@ public class CustomerPortalService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No parcels found for this phone number");
         }
         String code = links.newOtp(phone);
-        notification.send(NotificationRequestTemplate.builder().to(PhoneNumberUtils.normalizeGhana(phone)).otp(true)
+        notification.send(NotificationRequestTemplate.builder().to(PhoneNumberUtils.normalizeGhana(phone))
                 .body("Your parcel code is " + code + ". It expires in 5 minutes. Don't share it with anyone.").build());
         return Map.of("message", "Code sent");
     }
