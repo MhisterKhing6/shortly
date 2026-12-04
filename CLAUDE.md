@@ -43,6 +43,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `JIMI_APP_KEY`, `JIMI_APP_SECRET`, `JIMI_USER_ID`, `JIMI_USER_PASSWORD_MD5`: Jimi/TrackSolid GPS API credentials (`JIMI_BASE_URL` has a default)
 - `MAILTRAP_API_TOKEN`: Mailtrap Sending API token (`MAILTRAP_API_URL`, `MAILTRAP_FROM_NAME` have defaults)
 - `MAIL_FROM`: sender email address for outbound mail (default `no-reply@shortly.com`)
+- `FIREBASE_SERVICE_ACCOUNT_JSON` (optional): service-account key of the client's Firebase project (the JSON, base64 of it, or a file path). Unset = no push; riders get SMS instead
 
 ### Server configuration
 - Base context path: `/shortly` — all endpoints are prefixed with it
@@ -117,6 +118,10 @@ String officeId = (user.getOfficeIds() != null && !user.getOfficeIds().isEmpty()
 
 **Public customer data**: `/api-user/parcel-search`, `/api-user/customer-links/{token}` and `/api-tracking/*/track` return `CustomerViews.CustomerParcel` only — never return a `Parcel` entity from a public endpoint.
 
+**Fleet & rider operations (SOP Volume 7)**: `controller/fleet`, `service/fleet`, `model/fleet`. Manager (`/api-frontdesk/fleet`) and admin (`/api-admin/fleet`) paths share `StaffFleetEndpoints`; the rider app uses `RiderFleetController` (`/api-rider/fleet/...`, plus `/api-rider/locations` and `/api-rider/devices`). Scope comes from the caller's role in `FleetAccess`, not from the path: managers see only their station, and records of another station return 404. Rules the frontend also applies (the 32-item checklist, disposition, readiness, after-hours window) live in the pure `FleetRules` (unit-tested) and mirror the frontend's `fleetRules.ts`; change both together. Every fleet write adds a vehicle event (`FleetEventService`). Fleet records are never deleted. Refs `DF-`/`WO-`/`IN-` come from the `counters` collection. The **assignment gate** (`InspectionService.assignmentGate`, called from `assign-parcels` and from reassignment) only applies at stations that have vehicles on the register, so stations that haven't adopted fleet keep working. `shortly.fleet.assignment-gate=false` turns it off. Incident handover records the cash on `Incident.handover` (`ledgerApplied=false`); the move in the driver-money ledger is not done yet. Rider notifications go through `RiderNotifier`: push when the rider has a registered device and Firebase is configured, otherwise SMS.
+
+**Phone GPS**: rider location and track (`RiderTrackingService`) return the newer of the tracker and phone positions (`source: TRACKER|PHONE`), and fill tracker gaps longer than 5 minutes with phone points. Riders without a tracker get their phone position instead of a 422.
+
 **Jimi GPS calls** go through `JimiTokenService` first (caches/refreshes an OAuth token in the `jimi_access_tokens` collection, singleton doc id `"jimi-token"`) before `JimiApiService` signs (MD5) and sends the actual location/track request — never call the Jimi REST API without going through the token service.
 
 ### Authentication & Security
@@ -136,6 +141,8 @@ String officeId = (user.getOfficeIds() != null && !user.getOfficeIds().isEmpty()
 - `counter_collections`, `counter_cashups`, `drivers`, `driver_trips`, `driver_payouts`, `driver_adjustments`, `driverAssignment` (fee lines), `counters` (sequences: barcodes, payout receipt numbers)
 - `idempotency_keys`, `customer_access`, `customer_delivery_requests`, `delivery_pricing_tables`, `delivery_quotes`, `distance_cache`, `driver_payment_issues`, `vendor_applications`
 - `companies`, `email_verification_tokens` (company registration flow — distinct from `verification_tokens`, see above)
+- Fleet: `fleet_settings`, `fleet_vehicles`, `fleet_vehicle_events`, `fleet_documents`, `fleet_transfers`, `fleet_disposals`, `fleet_inspections`, `fleet_checkouts`, `fleet_defects`, `fleet_work_orders`, `fleet_incidents`, `fleet_fuel`, `fleet_observations`
+- Rider app: `rider_locations` (phone GPS, `_id` = `riderId_at`, 90-day TTL), `rider_devices` (FCM tokens, `_id` = token)
 
 ### Indexes
 - **Parcel**: `office_delivered_idx`, `office_homedelivery_idx`, `office_called_idx`, `search_parcels_idx`

@@ -52,8 +52,10 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(Arrays.asList("*"));
-        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        // "*" already covers the rider Android app (Origin: https://localhost) and a later iPhone build
+        // (capacitor://localhost); they are listed so the requirement is visible if "*" is ever narrowed.
+        configuration.setAllowedOriginPatterns(Arrays.asList("*", "https://localhost", "capacitor://localhost"));
+        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true);
         
