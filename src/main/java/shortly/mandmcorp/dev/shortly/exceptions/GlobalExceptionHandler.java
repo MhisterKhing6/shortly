@@ -137,9 +137,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleUploadTooLarge(org.springframework.web.multipart.MaxUploadSizeExceededException ex) {
         HashMap<String, Object> data = new HashMap<>();
-        data.put("file", "The file is larger than 8 MB.");
+        data.put("file", "The file is too large.");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ErrorResponse.builder().message("The file is larger than 8 MB.").data(data).build());
+                .body(ErrorResponse.builder().message("The file is too large.").data(data).build());
     }
 
     @ExceptionHandler(ResponseStatusException.class)

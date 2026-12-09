@@ -9,9 +9,9 @@ spring:
 
   servlet:
     multipart:
-      # Fleet uploads are limited to 8 MB in FleetUploadService; the request may be slightly larger.
-      max-file-size: 9MB
-      max-request-size: 10MB
+      # Fleet uploads are limited to 8 MB (FleetUploadService) and HR uploads to 10 MB (EmployeeService).
+      max-file-size: 11MB
+      max-request-size: 12MB
 
   mongodb:
     uri: ${MONGO_URL}

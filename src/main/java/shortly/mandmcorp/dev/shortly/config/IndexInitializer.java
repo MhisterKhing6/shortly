@@ -90,6 +90,27 @@ public class IndexInitializer implements ApplicationRunner {
         ensure("rider_locations", compound("rider_at_idx", "riderId", "at"));
         ensure("rider_locations", new Index().on("atDate", Sort.Direction.ASC).expire(Duration.ofDays(90)).named("ttl_90d"));
         ensure("rider_devices", new Index().on("riderId", Sort.Direction.ASC).named("rider_idx"));
+        // People & HR (SOP Vol. 9)
+        ensure("people_employees", new Index().on("userId", Sort.Direction.ASC).unique().sparse().named("user_unique"));
+        ensure("people_employees", compound("company_office_status_idx", "companyId", "officeId", "status"));
+        ensure("people_employees", compound("company_phone_idx", "companyId", "phoneNumber"));
+        ensure("people_attendance", compound("employee_date_unique", "employeeId", "date").unique());
+        ensure("people_attendance", compound("company_office_date_idx", "companyId", "officeId", "date"));
+        ensure("people_attendance_reports", compound("employee_date_unique", "employeeId", "date").unique());
+        ensure("people_training", compound("employee_competency_unique", "employeeId", "competency").unique());
+        ensure("people_probations", new Index().on("employeeId", Sort.Direction.ASC).unique().named("employee_unique"));
+        ensure("people_leave", compound("employee_from_idx", "employeeId", "from"));
+        ensure("people_leave", compound("company_office_status_idx", "companyId", "officeId", "status"));
+        ensure("people_reviews", compound("employee_period_unique", "employeeId", "period").unique());
+        ensure("people_reviews", compound("company_office_period_idx", "companyId", "officeId", "period"));
+        ensure("people_kpi_plans", compound("employee_period_unique", "employeeId", "period").unique());
+        ensure("people_cases", compound("company_office_status_idx", "companyId", "officeId", "status"));
+        ensure("people_cases", compound("employee_kind_idx", "employeeId", "kind"));
+        ensure("people_timeline", compound("employee_at_idx", "employeeId", "at"));
+        ensure("people_documents", compound("employee_type_idx", "employeeId", "type"));
+        ensure("people_movements", compound("employee_status_idx", "employeeId", "status"));
+        ensure("people_exits", compound("employee_status_idx", "employeeId", "status"));
+        ensure("people_pay_adjustments", compound("employee_month_idx", "employeeId", "month"));
     }
 
     private static Index compound(String name, String... fields) {
