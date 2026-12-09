@@ -66,6 +66,7 @@ public class FrontDeskController {
     private final RiderServiceInterface riderService;
     private final UserServiceInterface userService;
     private final OfficeServiceInterface officeService;
+    private final shortly.mandmcorp.dev.shortly.service.people.PeopleGate peopleGate;
 
     @PostMapping("/parcel")
     @Operation(summary = "Add a new parcel", description = "Create a new parcel entry in the system")
@@ -251,7 +252,9 @@ public class FrontDeskController {
         @ApiResponse(responseCode = "200", description = "shelf retrieved successfully"),
     })
     public List<User> getRiderOffice(@RequestParam(defaultValue = "true") boolean availability) {
-        return userService.getRidersByOfficeId(availability);
+        // Riders who can't be given work today (leave, suspension, exit, no access) are left out (SOP Vol. 9 HR-012/013/025).
+        return userService.getRidersByOfficeId(availability).stream()
+            .filter(r -> peopleGate.availability(r) == null).toList();
     }
 
 

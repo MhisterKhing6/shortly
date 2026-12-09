@@ -44,6 +44,7 @@ public class IncidentService {
     private final InspectionService inspections;
     private final FleetNotifier notifier;
     private final RiderServiceInterface riderService;
+    private final shortly.mandmcorp.dev.shortly.service.people.PeopleGate peopleGate;
 
     public List<Incident> list(String status, String type, String officeId) {
         FleetAccess.Caller c = access.caller();
@@ -155,7 +156,8 @@ public class IncidentService {
         for (String aid : b.getAssignmentIds()) {
             if (!onBoardAssignments.contains(aid)) throw FleetAccess.bad("assignmentIds", "Assignment " + aid + " isn't on this rider.");
         }
-        // The rescue rider must be fit to ride (the original rider isn't checked).
+        // The rescue rider must be available, trained and fit to ride (the original rider isn't checked).
+        peopleGate.check(rescue, null, c.name());
         inspections.assignmentGate(rescue);
         List<String> moved = riderService.handoverParcels(b.getAssignmentIds(), inc.getRiderId(), rescue,
                 "Incident " + inc.getRef() + ": handed over to " + rescue.getName());

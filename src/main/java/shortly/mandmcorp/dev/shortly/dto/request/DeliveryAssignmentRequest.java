@@ -16,4 +16,7 @@ public class DeliveryAssignmentRequest {
 
     /** Optional planned route. parcelIds arrive in planned order. Ignored (but the assignment still happens) if invalid. */
     private shortly.mandmcorp.dev.shortly.model.RoutePlan routePlan;
+
+    /** Reason for giving work to a rider not yet signed off, under the HR training WARN policy. */
+    private String overrideReason;
 }

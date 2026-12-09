@@ -98,6 +98,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
     private final shortly.mandmcorp.dev.shortly.service.fleet.InspectionService fleetGate;
     private final shortly.mandmcorp.dev.shortly.service.notification.push.RiderNotifier riderNotifier;
     private final shortly.mandmcorp.dev.shortly.service.fleet.FuelService fleetFuel;
+    private final shortly.mandmcorp.dev.shortly.service.people.PeopleGate peopleGate;
 
     public RiderServiceImplementation(DeliveryAssignmentsRepository deliveryAssignmentsRepository, UserRepository userRepository, ParcelRepository parcelRepository,
         @Qualifier("smsNotification") NotificationInterface notification, ParcelMapper parcelMapper, MongoTemplate mongoTemplate,
@@ -111,7 +112,8 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         shortly.mandmcorp.dev.shortly.service.customer.CustomerLinkService customerLinks,
         @org.springframework.context.annotation.Lazy shortly.mandmcorp.dev.shortly.service.fleet.InspectionService fleetGate,
         shortly.mandmcorp.dev.shortly.service.notification.push.RiderNotifier riderNotifier,
-        @org.springframework.context.annotation.Lazy shortly.mandmcorp.dev.shortly.service.fleet.FuelService fleetFuel) {
+        @org.springframework.context.annotation.Lazy shortly.mandmcorp.dev.shortly.service.fleet.FuelService fleetFuel,
+        @org.springframework.context.annotation.Lazy shortly.mandmcorp.dev.shortly.service.people.PeopleGate peopleGate) {
         this.deliveryAssignmentsRepository = deliveryAssignmentsRepository;
         this.userRepository = userRepository;
         this.parcelRepository = parcelRepository;
@@ -133,6 +135,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         this.fleetGate = fleetGate;
         this.riderNotifier = riderNotifier;
         this.fleetFuel = fleetFuel;
+        this.peopleGate = peopleGate;
     }
 
     /**
@@ -231,6 +234,9 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         if(riderOfficeId == null) {
             throw new EntityNotFound("Rider has no assigned office");
         }
+        // HR gates first (SOP Vol. 9): availability always blocks; training blocks under BLOCK, is logged under WARN.
+        shortly.mandmcorp.dev.shortly.service.people.PeopleGate.Result hrGate =
+            peopleGate.check(rider, assignmentRequest.getOverrideReason(), frontDesk.getName());
         // Fleet readiness gate (SOP Vol. 7): BLOCK policy refuses an unready rider, WARN lets it through flagged.
         shortly.mandmcorp.dev.shortly.service.fleet.InspectionService.GateResult gate = fleetGate.assignmentGate(rider);
 
@@ -344,6 +350,9 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         assignment.setUpdatedAt(System.currentTimeMillis());
         assignment.setAmount(assignment.getDeliveryCost() + assignment.getInboundCost());
         if (gate.override()) assignment.setFleetOverride(true);
+        if (hrGate.trainingOverride()) {
+            assignment.setTrainingOverrideReason(assignmentRequest.getOverrideReason() == null ? "WARN policy" : assignmentRequest.getOverrideReason());
+        }
         deliveryAssignmentsRepository.save(assignment);
         log.info("Assigned {} parcels to rider: {}", newParcels.size(), rider.getName());
         int count = newParcels.size();
@@ -1548,6 +1557,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
             String oldRiderId = assignment.getRiderInfo() != null ? assignment.getRiderInfo().getRiderId() : null;
             if (newRiderId != null && !newRiderId.equals(oldRiderId)) {
                 User newRider = userRepository.findById(newRiderId).orElseThrow(() -> new EntityNotFound("Rider not found"));
+                if (peopleGate.check(newRider, null, user.getName()).trainingOverride()) assignment.setTrainingOverrideReason("Reassigned under WARN policy");
                 if (fleetGate.assignmentGate(newRider).override()) assignment.setFleetOverride(true);
                 if (oldRiderId != null) {
                     userRepository.findById(oldRiderId).ifPresent(r -> riderNotifier.notify(r, "Delivery changed",

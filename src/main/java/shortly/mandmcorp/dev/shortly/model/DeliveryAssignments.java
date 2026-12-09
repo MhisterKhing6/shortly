@@ -67,6 +67,9 @@ public class DeliveryAssignments {
     /** True when parcels were assigned under the fleet WARN policy to a rider who wasn't ready (audit). */
     private Boolean fleetOverride;
 
+    /** Set when parcels were assigned under the HR training WARN policy to a rider not yet signed off. */
+    private String trainingOverrideReason;
+
     /** Planned stop order sent with the latest assignment batch of the day. */
     private RoutePlan routePlan;
 

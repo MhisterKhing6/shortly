@@ -39,6 +39,7 @@ public class RiderController {
     private final UserServiceInterface userService;
     private final RiderServiceInterface riderService;
     private final ParcelServiceInterface parcelService;
+    private final shortly.mandmcorp.dev.shortly.service.people.AttendanceService attendanceService;
 
     @PutMapping("/rider-status")
     @Operation(summary = "Update rider status", description = "Update authenticated rider's status (BUSY, OFFLINE, READY, ON_TRIP)")
@@ -49,7 +50,12 @@ public class RiderController {
     })
     @TrackUserAction(action = "UPDATE_RIDER_STATUS", description = "Rider updated their status")
     public UserResponse updateRiderStatus(@RequestBody @Valid RiderStatusUpdateRequest statusRequest) {
-        return userService.updateRiderStatus(statusRequest);
+        UserResponse response = userService.updateRiderStatus(statusRequest);
+        // The first time a rider goes online each day clocks them in (SOP Vol. 9 Part F).
+        if (statusRequest.getRiderStatus() != null && statusRequest.getRiderStatus() != shortly.mandmcorp.dev.shortly.enums.RiderStatus.OFFLINE) {
+            attendanceService.riderOnline(shortly.mandmcorp.dev.shortly.utils.CurrentUser.get());
+        }
+        return response;
     }
 
     
