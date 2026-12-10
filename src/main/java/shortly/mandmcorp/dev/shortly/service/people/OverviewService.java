@@ -101,7 +101,7 @@ public class OverviewService {
                 if (r != null && r.getAssessedAt() != null) { assessed++; if (Boolean.TRUE.equals(r.getAssessmentPassed())) passed++; }
                 if (PeopleRules.READY.equals(st)) readyToSignOff.add(row("employeeId", e.getId(), "name", e.getName(), "competency", comp.key()));
                 if (r != null && r.getRefresherDueOn() != null && PeopleRules.parseDate(r.getRefresherDueOn()).isBefore(today.plusDays(31))) {
-                    refreshersDue.add(row("employeeId", e.getId(), "name", e.getName(), "competency", comp.key(), "dueOn", r.getRefresherDueOn()));
+                    refreshersDue.add(row("employeeId", e.getId(), "name", e.getName(), "competency", comp.key(), "dueOn", EpochDay.Days.toMs(r.getRefresherDueOn())));
                 }
             }
             List<String> untrained = PeopleRules.untrainedControlled(e.getRole(), mine, today);
@@ -125,7 +125,7 @@ public class OverviewService {
                 if (p.getCheckIns().stream().anyMatch(x -> k.equals(x.getKey()))) continue;
                 LocalDate due = PeopleRules.checkInDue(start, k);
                 if (!due.isAfter(today.plusDays(3))) checkInsDue.add(row("employeeId", e.getId(), "name", e.getName(), "key", k,
-                        "dueOn", due.toString(), "overdue", due.plusDays(3).isBefore(today)));
+                        "dueOn", EpochDay.Days.toMs(due.toString()), "overdue", due.plusDays(3).isBefore(today)));
                 break;
             }
         }
@@ -146,14 +146,14 @@ public class OverviewService {
             Employee e = core.employee(x.getEmployeeId());
             if (e == null) continue;
             int outstanding = ExitService.outstanding(true, queries.accountability(e), x.getClearance(), x.getWaived(), x.getAccessRemovedAt() != null).size();
-            openExits.add(row("exitId", x.getId(), "employeeId", e.getId(), "name", e.getName(), "finalDay", x.getFinalDay(), "outstanding", outstanding));
+            openExits.add(row("exitId", x.getId(), "employeeId", e.getId(), "name", e.getName(), "finalDay", EpochDay.Days.toMs(x.getFinalDay()), "outstanding", outstanding));
         }
         List<Map<String, Object>> incompleteFiles = new ArrayList<>(), contractsEnding = new ArrayList<>();
         for (Employee e : staff) {
             core.present(e, c.isAdmin());
             if (e.getFileHave() < e.getFileRequired()) incompleteFiles.add(row("employeeId", e.getId(), "name", e.getName(), "have", e.getFileHave(), "required", e.getFileRequired()));
             LocalDate end = PeopleRules.parseDate(e.getEndDate());
-            if (end != null && !end.isBefore(today) && !end.isAfter(today.plusDays(45))) contractsEnding.add(row("employeeId", e.getId(), "name", e.getName(), "endDate", e.getEndDate()));
+            if (end != null && !end.isBefore(today) && !end.isAfter(today.plusDays(45))) contractsEnding.add(row("employeeId", e.getId(), "name", e.getName(), "endDate", EpochDay.Days.toMs(e.getEndDate())));
         }
         List<Map<String, Object>> lateToday = new ArrayList<>(), absentToday = new ArrayList<>();
         for (AttendanceRow r : rows) {

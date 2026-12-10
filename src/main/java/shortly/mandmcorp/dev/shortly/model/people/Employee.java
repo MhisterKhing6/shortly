@@ -33,8 +33,8 @@ public class Employee {
     private String officeName;
     private String employmentType;
     private String status;
-    private String startDate;
-    private String endDate;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String startDate;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String endDate;
     private String supervisorId;
     private String supervisorName;
     private String shiftStart;
@@ -54,8 +54,8 @@ public class Employee {
     @org.springframework.data.annotation.Transient private Integer fileHave;
     @org.springframework.data.annotation.Transient private Integer fileRequired;
     @org.springframework.data.annotation.Transient private List<String> untrainedControlled;
-    @org.springframework.data.annotation.Transient private String probationEndOn;
-    @org.springframework.data.annotation.Transient private String nextCheckInOn;
+    @org.springframework.data.annotation.Transient @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String probationEndOn;
+    @org.springframework.data.annotation.Transient @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String nextCheckInOn;
     @org.springframework.data.annotation.Transient private Integer openCases;
 
     @Data @NoArgsConstructor @AllArgsConstructor

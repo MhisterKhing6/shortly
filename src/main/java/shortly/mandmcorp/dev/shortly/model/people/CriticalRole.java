@@ -34,6 +34,9 @@ public class CriticalRole {
     private Long lastTestedAt;
     private Test lastTest;
     @JsonIgnore private Long testReminderAt;
+    @org.springframework.data.annotation.Transient private String holderName;
+    @org.springframework.data.annotation.Transient private String backupName;
+    @org.springframework.data.annotation.Transient private String officeName;
 
     @Data @NoArgsConstructor @AllArgsConstructor @Builder
     public static class Test { private String result; private String note; private String byName; private String movementId; private Long at; }

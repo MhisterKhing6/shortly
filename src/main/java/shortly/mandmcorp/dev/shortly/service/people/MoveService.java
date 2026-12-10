@@ -42,7 +42,10 @@ public class MoveService {
         if (office != null) cr.orOperator(Criteria.where("fromOfficeId").is(office), Criteria.where("toOfficeId").is(office));
         if (status != null && !status.isBlank()) cr.and("status").is(status);
         List<Movement> out = mongo.find(new Query(cr).with(Sort.by(Sort.Direction.DESC, "proposedAt")), Movement.class);
+        Map<String, String> names = new java.util.HashMap<>();
         for (Movement m : out) {
+            if (m.getFromOfficeName() == null) m.setFromOfficeName(names.computeIfAbsent(String.valueOf(m.getFromOfficeId()), k -> officeName(m.getFromOfficeId())));
+            if (m.getToOfficeName() == null) m.setToOfficeName(names.computeIfAbsent(String.valueOf(m.getToOfficeId()), k -> officeName(m.getToOfficeId())));
             if (!"COMPLETED".equals(m.getStatus()) && !"CANCELLED".equals(m.getStatus())) {
                 Employee e = core.employee(m.getEmployeeId());
                 if (e != null) m.setAccountability(queries.accountability(e));
@@ -81,7 +84,7 @@ public class MoveService {
             throw PeopleAccess.conflict(e.getName() + " already has an open move.");
         }
         Movement m = mongo.insert(Movement.builder().companyId(c.companyId()).employeeId(e.getId()).employeeName(e.getName()).kind(b.getKind())
-                .fromOfficeId(e.getOfficeId()).toOfficeId(toOffice).fromRole(e.getRole()).toRole(toRole).newJobTitle(b.getNewJobTitle())
+                .fromOfficeId(e.getOfficeId()).fromOfficeName(e.getOfficeName()).toOfficeId(toOffice).toOfficeName(to.getName()).fromRole(e.getRole()).toRole(toRole).newJobTitle(b.getNewJobTitle())
                 .effectiveOn(eff.toString()).endsOn(b.getEndsOn()).reason(b.getReason().trim()).newSalary(b.getNewSalary())
                 .status("PROPOSED").proposedByName(c.name()).proposedAt(System.currentTimeMillis()).accountability(queries.accountability(e)).build());
         core.timeline(e, "Move proposed: " + b.getKind().toLowerCase().replace('_', ' ') + " from " + eff, c.name());
@@ -89,12 +92,14 @@ public class MoveService {
         return m;
     }
 
+    private String officeName(String id) {
+        Office o = core.office(id);
+        return o == null ? null : o.getName();
+    }
+
     private Movement move(PeopleAccess.Caller c, String id) {
         Movement m = mongo.findById(id, Movement.class);
-        if (m == null || !Objects.equals(m.getCompanyId(), c.companyId())
-                || (c.isManager() && !c.officeId().equals(m.getFromOfficeId()) && !c.officeId().equals(m.getToOfficeId()))) {
-            throw PeopleAccess.notFound("Move not found");
-        }
+        PeopleAccess.requireStation(c, m != null, m == null ? null : m.getCompanyId(), "Move", m == null ? null : m.getFromOfficeId(), m == null ? null : m.getToOfficeId());
         return m;
     }
 

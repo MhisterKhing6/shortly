@@ -54,7 +54,7 @@ public class HrCase {
     @Builder.Default private List<Note> notes = new ArrayList<>();
 
     @Data @NoArgsConstructor @AllArgsConstructor @Builder
-    public static class Checkpoint { private String dueOn; private String target; private String result; private String note; }
+    public static class Checkpoint { @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String dueOn; private String target; private String result; private String note; }
 
     @Data @NoArgsConstructor @AllArgsConstructor @Builder
     public static class Note { private Long at; private String byName; private String text; private String kind; private String url; }

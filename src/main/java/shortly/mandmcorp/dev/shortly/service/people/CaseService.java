@@ -49,9 +49,7 @@ public class CaseService {
 
     private HrCase hrCase(PeopleAccess.Caller c, String id) {
         HrCase hc = mongo.findById(id, HrCase.class);
-        if (hc == null || !Objects.equals(hc.getCompanyId(), c.companyId()) || (c.isManager() && !Objects.equals(hc.getOfficeId(), c.officeId()))) {
-            throw PeopleAccess.notFound("Case not found");
-        }
+        PeopleAccess.requireStation(c, hc != null, hc == null ? null : hc.getCompanyId(), "Case", hc == null ? null : hc.getOfficeId());
         if (c.isManager() && "HQ".equals(hc.getRoutedTo())) throw PeopleAccess.forbidden("This case is handled by HQ.");
         return hc;
     }

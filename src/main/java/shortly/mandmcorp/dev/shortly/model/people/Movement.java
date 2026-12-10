@@ -26,12 +26,14 @@ public class Movement {
     private String employeeName;
     private String kind;
     private String fromOfficeId;
+    private String fromOfficeName;
     private String toOfficeId;
+    private String toOfficeName;
     private String fromRole;
     private String toRole;
     private String newJobTitle;
-    private String effectiveOn;
-    private String endsOn;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String effectiveOn;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String endsOn;
     private String reason;
     private Double newSalary;
     private String status;
@@ -45,7 +47,7 @@ public class Movement {
     @Builder.Default private Map<String, Employee.Stamp> clearance = new LinkedHashMap<>();
     @Builder.Default private Map<String, Waiver> waived = new LinkedHashMap<>();
     private Long completedAt;
-    private String reviewOn;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String reviewOn;
     private Orientation orientation;
     @JsonIgnore private Boolean orientationReminded;
     @JsonIgnore private Boolean actingEndReminded;

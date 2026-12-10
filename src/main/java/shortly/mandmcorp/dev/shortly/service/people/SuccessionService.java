@@ -36,7 +36,14 @@ public class SuccessionService {
 
     CriticalRole readiness(CriticalRole r) {
         Employee holder = core.employee(r.getHolderId());
-        if (holder != null) r.setHolderRole(holder.getRole());
+        if (holder != null) {
+            r.setHolderRole(holder.getRole());
+            r.setHolderName(holder.getName());
+        }
+        Employee backup = r.getBackupId() == null ? null : core.employee(r.getBackupId());
+        r.setBackupName(backup == null ? null : backup.getName());
+        var office = core.office(r.getOfficeId());
+        r.setOfficeName(office == null ? null : office.getName());
         r.setReadiness(PeopleRules.backupReadiness(r.getHolderRole(), r.getBackupId() == null ? java.util.Map.of() : core.training(r.getBackupId()),
                 PeopleRules.today(), r.getBackupId() != null));
         return r;
@@ -79,9 +86,7 @@ public class SuccessionService {
 
     private CriticalRole role(PeopleAccess.Caller c, String id) {
         CriticalRole r = mongo.findById(id, CriticalRole.class);
-        if (r == null || !Objects.equals(r.getCompanyId(), c.companyId()) || (c.isManager() && !Objects.equals(r.getOfficeId(), c.officeId()))) {
-            throw PeopleAccess.notFound("Critical role not found");
-        }
+        PeopleAccess.requireStation(c, r != null, r == null ? null : r.getCompanyId(), "Critical role", r == null ? null : r.getOfficeId());
         return r;
     }
 

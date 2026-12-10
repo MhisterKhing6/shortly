@@ -24,7 +24,7 @@ public class TrainingSession {
 
     private String title;
     private String competency;
-    private String date;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String date;
     private String trainerName;
     private String officeId;
     private List<String> employeeIds;
@@ -32,4 +32,11 @@ public class TrainingSession {
     private Boolean demonstrated;
     private Long createdAt;
     private String createdByName;
+    /** When attendance was recorded (an empty attended list then means nobody came). */
+    private Long attendanceRecordedAt;
+    /** Attendees with names, filled on read. */
+    @org.springframework.data.annotation.Transient private List<Attendee> attendees;
+
+    @Data @NoArgsConstructor @AllArgsConstructor
+    public static class Attendee { private String employeeId; private String name; private boolean attended; }
 }

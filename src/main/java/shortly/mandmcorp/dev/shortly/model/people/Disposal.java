@@ -25,8 +25,8 @@ public class Disposal {
     private String employeeId;
     private String staffNo;
     private String name;
-    private String startDate;
-    private String finalDay;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String startDate;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String finalDay;
     private Long disposedAt;
     private String approvedByName;
 }

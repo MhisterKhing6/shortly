@@ -24,7 +24,7 @@ public class SalaryChange {
 
     private String employeeId;
     private Long at;
-    private String effectiveOn;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String effectiveOn;
     private Double from;
     private Double to;
     private Double allowancesFrom;

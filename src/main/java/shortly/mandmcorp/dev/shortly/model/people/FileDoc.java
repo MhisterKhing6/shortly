@@ -26,7 +26,7 @@ public class FileDoc {
     private String type;
     private String url;
     private String number;
-    private String expiresOn;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String expiresOn;
     private Long at;
     private String byName;
     /** Set when a newer document of the same type replaces it. */

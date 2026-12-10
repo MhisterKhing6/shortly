@@ -52,6 +52,10 @@ public class ExitService {
 
     /** While open, the accountability is live. */
     private Exit refresh(Exit x) {
+        if (x.getOfficeName() == null && x.getOfficeId() != null) {
+            var o = core.office(x.getOfficeId());
+            x.setOfficeName(o == null ? null : o.getName());
+        }
         if ("OPEN".equals(x.getStatus())) {
             Employee e = core.employee(x.getEmployeeId());
             if (e != null) x.setAccountability(queries.accountability(e));
@@ -79,7 +83,7 @@ public class ExitService {
         if (checkAdmin && ("TERMINATION".equals(type) || "DISMISSAL".equals(type))) access.requireAdmin(c, "Only HQ can start a termination or dismissal.");
         if (core.openExit(e.getId()) != null) throw PeopleAccess.conflict(e.getName() + " already has an open exit.");
         long now = System.currentTimeMillis();
-        Exit x = mongo.insert(Exit.builder().companyId(e.getCompanyId()).employeeId(e.getId()).employeeName(e.getName()).officeId(e.getOfficeId())
+        Exit x = mongo.insert(Exit.builder().companyId(e.getCompanyId()).employeeId(e.getId()).employeeName(e.getName()).officeId(e.getOfficeId()).officeName(e.getOfficeName())
                 .type(type).noticeOn(noticeOn).finalDay(finalDay).reason(reason).documentUrl(documentUrl)
                 .accountability(queries.accountability(e)).status("OPEN").createdAt(now).createdByName(c.name()).build());
         e.setStatus("NOTICE");
@@ -98,9 +102,7 @@ public class ExitService {
 
     private Exit exit(PeopleAccess.Caller c, String id) {
         Exit x = mongo.findById(id, Exit.class);
-        if (x == null || !Objects.equals(x.getCompanyId(), c.companyId()) || (c.isManager() && !Objects.equals(x.getOfficeId(), c.officeId()))) {
-            throw PeopleAccess.notFound("Exit not found");
-        }
+        PeopleAccess.requireStation(c, x != null, x == null ? null : x.getCompanyId(), "Exit", x == null ? null : x.getOfficeId());
         return x;
     }
 

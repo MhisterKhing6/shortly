@@ -24,14 +24,14 @@ public class Probation {
 
     private String employeeId;
     private String officeId;
-    private String startOn;
-    private String endOn;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String startOn;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String endOn;
     @Builder.Default private List<CheckIn> checkIns = new ArrayList<>();
     private String decision;
     private String decisionNote;
     private Long decidedAt;
     private String decidedByName;
-    private String extendedTo;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String extendedTo;
     private String phase1Targets;
     private String phase2Targets;
     private Long targetsUpdatedAt;

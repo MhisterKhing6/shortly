@@ -186,9 +186,7 @@ public class PerformanceService {
 
     private Review review(PeopleAccess.Caller c, String id) {
         Review r = mongo.findById(id, Review.class);
-        if (r == null || !Objects.equals(r.getCompanyId(), c.companyId()) || (c.isManager() && !Objects.equals(r.getOfficeId(), c.officeId()))) {
-            throw PeopleAccess.notFound("Review not found");
-        }
+        PeopleAccess.requireStation(c, r != null, r == null ? null : r.getCompanyId(), "Review", r == null ? null : r.getOfficeId());
         return r;
     }
 

@@ -101,9 +101,7 @@ public class LeaveService {
 
     private LeaveRequest leave(PeopleAccess.Caller c, String id) {
         LeaveRequest l = mongo.findById(id, LeaveRequest.class);
-        if (l == null || !Objects.equals(l.getCompanyId(), c.companyId()) || (c.isManager() && !Objects.equals(l.getOfficeId(), c.officeId()))) {
-            throw PeopleAccess.notFound("Leave request not found");
-        }
+        PeopleAccess.requireStation(c, l != null, l == null ? null : l.getCompanyId(), "Leave request", l == null ? null : l.getOfficeId());
         return l;
     }
 

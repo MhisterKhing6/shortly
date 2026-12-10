@@ -59,10 +59,21 @@ public class PeopleAccess {
         return Criteria.where("companyId").is(c.companyId());
     }
 
-    /** 404 when the employee is of another company or (for a manager) another station. */
+    /** 404 when the employee doesn't exist or is of another company; 403 when a manager asks about another station. */
     public void requireVisible(Caller c, Employee e) {
         if (e == null || !Objects.equals(e.getCompanyId(), c.companyId())) throw notFound("Staff member not found");
-        if (c.isManager() && !Objects.equals(e.getOfficeId(), c.officeId())) throw notFound("Staff member not found");
+        if (c.isManager() && !Objects.equals(e.getOfficeId(), c.officeId())) throw forbidden(e.getName() + " works at another station.");
+    }
+
+    /**
+     * Record scope check: 404 when missing or of another company; 403 when a manager asks about a record of
+     * another station (a 404 would read as "HR isn't available on the server" in the app).
+     */
+    public static void requireStation(Caller c, boolean exists, String companyId, String what, String... officeIds) {
+        if (!exists || !Objects.equals(companyId, c.companyId())) throw notFound(what + " not found");
+        if (!c.isManager()) return;
+        for (String o : officeIds) if (Objects.equals(o, c.officeId())) return;
+        throw forbidden("This " + what.toLowerCase() + " belongs to another station.");
     }
 
     /** Round 2: an archived file is read-only. */

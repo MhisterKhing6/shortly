@@ -25,9 +25,10 @@ public class Exit {
     private String employeeId;
     private String employeeName;
     private String officeId;
+    private String officeName;
     private String type;
-    private String noticeOn;
-    private String finalDay;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String noticeOn;
+    @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") private String finalDay;
     private String reason;
     private String documentUrl;
     private Accountability accountability;

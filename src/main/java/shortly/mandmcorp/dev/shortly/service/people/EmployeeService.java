@@ -432,7 +432,7 @@ public class EmployeeService {
         return core.present(e, true);
     }
 
-    public record RetentionRow(String employeeId, String staffNo, String name, String finalDay, String keepUntil) {}
+    public record RetentionRow(String employeeId, String staffNo, String name, @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") String finalDay, @EpochDay @io.swagger.v3.oas.annotations.media.Schema(type = "integer", format = "int64", description = "Epoch ms, start of the day (Africa/Accra)") String keepUntil) {}
 
     /** Archived files past retention, for HQ to approve disposal. Nothing is deleted automatically. */
     public List<RetentionRow> retentionDue(String companyId) {

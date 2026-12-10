@@ -141,7 +141,23 @@ public class TrainingService {
         PeopleAccess.Caller c = access.staff();
         Criteria cr = PeopleAccess.company(c);
         if (c.isManager()) cr.orOperator(Criteria.where("officeId").is(c.officeId()), Criteria.where("officeId").is(null));
-        return mongo.find(new Query(cr).with(Sort.by(Sort.Direction.DESC, "date")), TrainingSession.class);
+        List<TrainingSession> out = mongo.find(new Query(cr).with(Sort.by(Sort.Direction.DESC, "date")), TrainingSession.class);
+        out.forEach(this::withAttendees);
+        return out;
+    }
+
+    /** Attendees with names: everyone invited plus anyone recorded as attending. */
+    TrainingSession withAttendees(TrainingSession s) {
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        if (s.getEmployeeIds() != null) ids.addAll(s.getEmployeeIds());
+        if (s.getAttended() != null) ids.addAll(s.getAttended());
+        List<TrainingSession.Attendee> list = new ArrayList<>();
+        for (String id : ids) {
+            Employee e = core.employee(id);
+            list.add(new TrainingSession.Attendee(id, e == null ? null : e.getName(), s.getAttended() != null && s.getAttended().contains(id)));
+        }
+        s.setAttendees(list);
+        return s;
     }
 
     public TrainingSession createSession(PeopleRequests.SessionBody b) {
@@ -155,18 +171,17 @@ public class TrainingService {
         String office = c.isManager() ? c.officeId() : b.getOfficeId();
         List<String> ids = b.getEmployeeIds() == null ? List.of() : b.getEmployeeIds();
         for (String eid : ids) employees.visible(c, eid);
-        return mongo.insert(TrainingSession.builder().companyId(c.companyId()).title(b.getTitle().trim()).competency(b.getCompetency())
+        return withAttendees(mongo.insert(TrainingSession.builder().companyId(c.companyId()).title(b.getTitle().trim()).competency(b.getCompetency())
                 .date(b.getDate()).trainerName(b.getTrainerName()).officeId(office).employeeIds(ids)
-                .createdAt(System.currentTimeMillis()).createdByName(c.name()).build());
+                .createdAt(System.currentTimeMillis()).createdByName(c.name()).build()));
     }
 
     /** Sets explainedAt (and demonstratedAt) on each attendee. Never signs anyone off. */
     public TrainingSession sessionAttendance(String id, PeopleRequests.SessionAttendanceBody b) {
         PeopleAccess.Caller c = access.staff();
         TrainingSession s = mongo.findById(id, TrainingSession.class);
-        if (s == null || !Objects.equals(s.getCompanyId(), c.companyId()) || (c.isManager() && s.getOfficeId() != null && !s.getOfficeId().equals(c.officeId()))) {
-            throw PeopleAccess.notFound("Session not found");
-        }
+        PeopleAccess.requireStation(c, s != null, s == null ? null : s.getCompanyId(), "Training session",
+                s == null || s.getOfficeId() == null ? c.officeId() : s.getOfficeId());
         List<String> attended = b == null || b.getAttended() == null ? List.of() : b.getAttended();
         long at = LocalDate.parse(s.getDate()).atTime(12, 0).atZone(PeopleRules.ZONE).toInstant().toEpochMilli();
         at = Math.min(at, System.currentTimeMillis());
@@ -184,7 +199,8 @@ public class TrainingService {
         }
         s.setAttended(attended);
         s.setDemonstrated(b != null && Boolean.TRUE.equals(b.getDemonstrated()));
-        return mongo.save(s);
+        s.setAttendanceRecordedAt(System.currentTimeMillis());
+        return withAttendees(mongo.save(s));
     }
 
     // ---- Round 2: training needs ----
