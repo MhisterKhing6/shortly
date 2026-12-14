@@ -467,7 +467,7 @@ public class UserService implements UserServiceInterface {
     }
 
     @Override
-    @PreAuthorize("hasRole('MANAGER') or hasRole('FRONTDESK')")
+    @PreAuthorize("hasAnyRole('MANAGER', 'FRONTDESK', 'ADMIN', 'SUPERADMIN')")
     public List<User> getRidersByOfficeId(boolean availability) {
          Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if(auth == null || !(auth.getPrincipal() instanceof User)) {
