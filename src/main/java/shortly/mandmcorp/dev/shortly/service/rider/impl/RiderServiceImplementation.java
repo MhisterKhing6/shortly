@@ -234,7 +234,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         if(riderOfficeId == null) {
             throw new EntityNotFound("Rider has no assigned office");
         }
-        // HR gates first (SOP Vol. 9): availability always blocks; training blocks under BLOCK, is logged under WARN.
+        // When HR is enabled, check availability and training before fleet readiness (SOP Vol. 9).
         shortly.mandmcorp.dev.shortly.service.people.PeopleGate.Result hrGate =
             peopleGate.check(rider, assignmentRequest.getOverrideReason(), frontDesk.getName());
         // Fleet readiness gate (SOP Vol. 7): BLOCK policy refuses an unready rider, WARN lets it through flagged.

@@ -156,7 +156,7 @@ public class IncidentService {
         for (String aid : b.getAssignmentIds()) {
             if (!onBoardAssignments.contains(aid)) throw FleetAccess.bad("assignmentIds", "Assignment " + aid + " isn't on this rider.");
         }
-        // The rescue rider must be available, trained and fit to ride (the original rider isn't checked).
+        // Check the rescue rider against the enabled HR and fleet policies.
         peopleGate.check(rescue, null, c.name());
         inspections.assignmentGate(rescue);
         List<String> moved = riderService.handoverParcels(b.getAssignmentIds(), inc.getRiderId(), rescue,

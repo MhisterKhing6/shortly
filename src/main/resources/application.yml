@@ -75,6 +75,8 @@ jimi:
   userPasswordMd5: ${JIMI_USER_PASSWORD_MD5}
 
 shortly:
+  people:
+    enabled: ${SHORTLY_PEOPLE_ENABLED:false}
   google:
     # Google Routes API key for road distances (delivery pricing). Empty = straight line x 1.35.
     maps-api-key: ${GOOGLE_MAPS_API_KEY:}

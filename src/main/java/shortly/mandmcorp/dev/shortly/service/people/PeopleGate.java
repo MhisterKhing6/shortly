@@ -15,7 +15,7 @@ import shortly.mandmcorp.dev.shortly.model.people.LeaveRequest;
 import shortly.mandmcorp.dev.shortly.model.people.PeopleSettings;
 
 /**
- * HR checks before a rider is given work, run before the fleet check:
+ * When HR is enabled, these checks run before the fleet check:
  * 1. availability (round 2): leave, suspension, notice past the final day, exit, no access → always 409;
  * 2. training (Part D): controlled skills not signed off → 409 under BLOCK, allowed and logged under WARN.
  */
@@ -26,7 +26,10 @@ public class PeopleGate {
 
     private final PeopleCore core;
 
-    /** Emergency switch for the training part (availability always applies). */
+    @Value("${shortly.people.enabled:false}")
+    private boolean peopleEnabled;
+
+    /** Emergency switch for training when HR is enabled. */
     @Value("${shortly.people.training-gate:true}")
     private boolean trainingGateEnabled = true;
 
@@ -34,6 +37,7 @@ public class PeopleGate {
 
     /** Message why the rider can't be given work today, or null (no side effects). */
     public String availability(User rider) {
+        if (!peopleEnabled) return null;
         Employee e = core.byUserId(rider.getUserId());
         if (e == null) return null;
         LocalDate today = PeopleRules.today();
@@ -43,6 +47,7 @@ public class PeopleGate {
     }
 
     public Result check(User rider, String overrideReason, String byName) {
+        if (!peopleEnabled) return new Result(false, List.of());
         String problem = availability(rider);
         if (problem != null) throw PeopleAccess.conflict(problem);
         Employee e = core.employeeForUser(rider);

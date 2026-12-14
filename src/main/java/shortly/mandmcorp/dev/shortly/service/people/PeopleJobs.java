@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -23,6 +24,7 @@ import shortly.mandmcorp.dev.shortly.model.people.TrainingRecord;
 
 /** HR jobs (spec Parts D–J and handout section 16). Times are Africa/Accra. */
 @Component
+@ConditionalOnProperty(name = "shortly.people.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Slf4j
 public class PeopleJobs {
