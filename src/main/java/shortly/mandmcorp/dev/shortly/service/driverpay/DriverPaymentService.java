@@ -772,15 +772,26 @@ public class DriverPaymentService {
     public Map<String, Object> migrate() {
         int linked = 0, stated = 0, skipped = 0;
         Set<String> drivers = new java.util.HashSet<>();
+        // One driver lookup per company and phone (not per line), and one bulk write per batch of lines,
+        // so thousands of fee lines migrate in a few round trips instead of three per line.
+        Map<String, Driver> driverCache = new java.util.HashMap<>();
+        Set<String> seen = new java.util.HashSet<>();
         while (true) {
             List<DriverAssignment> batch = mongoTemplate.find(new Query(new Criteria().orOperator(
                     Criteria.where("state").exists(false),
                     Criteria.where("driverId").exists(false).and("migrationSkipped").ne(true))).limit(500), DriverAssignment.class);
             if (batch.isEmpty()) break;
+            org.springframework.data.mongodb.core.BulkOperations ops = mongoTemplate.bulkOps(
+                    org.springframework.data.mongodb.core.BulkOperations.BulkMode.UNORDERED, DriverAssignment.class);
+            int queued = 0;
             for (DriverAssignment l : batch) {
+                if (!seen.add(l.getId())) continue; // already handled in this run; never loop on it
                 Update u = new Update();
                 if (l.getDriverId() == null) {
-                    Driver d = feeLines.ensureDriver(l.getCompanyId(), l.getOfficeId(), l.getDriverName(), l.getDriverPhoneNumber(), null);
+                    String phone = PhoneNumberUtils.normalizeGhana(l.getDriverPhoneNumber());
+                    String key = l.getCompanyId() + "|" + phone + "|" + l.getOfficeId();
+                    Driver d = phone == null ? null : driverCache.computeIfAbsent(key,
+                            k -> feeLines.ensureDriver(l.getCompanyId(), l.getOfficeId(), l.getDriverName(), l.getDriverPhoneNumber(), null));
                     if (d != null) {
                         u.set("driverId", d.getId());
                         drivers.add(d.getId());
@@ -796,8 +807,12 @@ public class DriverPaymentService {
                     if (st == DriverFeeState.READY) u.set("readyAt", System.currentTimeMillis()).set("readyReason", "MIGRATED");
                     stated++;
                 }
-                mongoTemplate.updateFirst(new Query(Criteria.where("_id").is(l.getId())), u, DriverAssignment.class);
+                if (u.getUpdateObject().isEmpty()) u.set("migrationSkipped", true);
+                ops.updateOne(new Query(Criteria.where("_id").is(l.getId())), u);
+                queued++;
             }
+            if (queued == 0) break; // nothing new in this batch: stop rather than spin
+            ops.execute();
         }
         return Map.of("linesLinked", linked, "linesGivenState", stated, "driversUsed", drivers.size(), "linesWithoutPhone", skipped);
     }
