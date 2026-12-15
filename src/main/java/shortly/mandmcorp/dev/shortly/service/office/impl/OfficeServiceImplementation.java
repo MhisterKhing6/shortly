@@ -66,10 +66,10 @@ public class OfficeServiceImplementation implements OfficeServiceInterface {
                 return new EntityNotFound("Location not found with ID: " + officeRequest.getLocationId());
             });
         
-        officeRepository.findFirstByNameAndLocation(officeRequest.getName(), location)
-            .ifPresent(office -> {
-                throw new EntityAlreadyExist("Office with this name already exists in this location");
-            });
+        String companyId = ((User) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getCompanyId();
+        if (officeRepository.existsByCompanyIdAndNameAndLocation(companyId, officeRequest.getName(), location)) {
+            throw new EntityAlreadyExist("Office with this name already exists in this location");
+        }
         
         locationValidator.validateStation(officeRequest.getLatitude(), officeRequest.getLongitude());
         validatePickupCharge(officeRequest.getPickupChargeEnabled(), officeRequest.getPickupChargeAmount());
@@ -78,10 +78,7 @@ public class OfficeServiceImplementation implements OfficeServiceInterface {
         office.setCode(generateOfficeCode());
         office.setLocation(location);
 
-        // Scope the office to the logged-in user's company.
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        User loggedInUser = (User) auth.getPrincipal();
-        office.setCompanyId(loggedInUser.getCompanyId());
+        office.setCompanyId(companyId);
 
         if(officeRequest.getManagerId() != null) {
             User manager = userRepository.findById(officeRequest.getManagerId()).orElse(null);
@@ -100,8 +97,8 @@ public class OfficeServiceImplementation implements OfficeServiceInterface {
         log.info("Adding new location: {}", locationRequest.getName());
         
         try {
-            Location existingLocation = locationRepository.findByName(locationRequest.getName());
-            if(existingLocation != null) {
+            String companyId = loggedInCompanyId();
+            if (locationRepository.existsByCompanyIdAndName(companyId, locationRequest.getName())) {
                 throw new EntityAlreadyExist("Location with name already exists");
             }
             
@@ -109,7 +106,7 @@ public class OfficeServiceImplementation implements OfficeServiceInterface {
             location.setName(locationRequest.getName());
             location.setRegion(locationRequest.getRegion());
             location.setCountry(locationRequest.getCountry());
-            location.setCompanyId(loggedInCompanyId());
+            location.setCompanyId(companyId);
 
             Location savedLocation = locationRepository.save(location);
             log.info("Location saved successfully with ID: {}", savedLocation.getId());

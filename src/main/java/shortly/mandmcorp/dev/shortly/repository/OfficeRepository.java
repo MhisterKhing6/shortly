@@ -13,5 +13,5 @@ public interface OfficeRepository extends MongoRepository<Office, String>{
    Optional<Office> findByCode(String officeCode);
    List<Office> findByLocation(Location location);
    List<Office> findByNameContainingIgnoreCase(String name);
-   Optional<Office> findFirstByNameAndLocation(String name, Location location);
+   boolean existsByCompanyIdAndNameAndLocation(String companyId, String name, Location location);
 }
