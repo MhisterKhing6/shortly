@@ -23,6 +23,9 @@ public class Contacts {
     private String name;
     private String vehicleNumber;
     private ContactType type;
+
+    /** Owning company. Searches only return the caller's company's contacts. */
+    private String companyId;
     
     @CreatedDate
     private Long createdAt;

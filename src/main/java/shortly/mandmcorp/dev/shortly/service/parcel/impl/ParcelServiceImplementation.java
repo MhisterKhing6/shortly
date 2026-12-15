@@ -1182,6 +1182,7 @@ public Parcel updateParcel(String parcelId, ParcelUpdateRequest updateRequest) {
     public UserResponse changeOffice(String officeId) {
         Office office = officeRepository.findById(officeId)
                 .orElseThrow(() -> new EntityNotFound("Office not found"));
+        shortly.mandmcorp.dev.shortly.utils.CurrentUser.requireCompany(office.getCompanyId(), "Office not found");
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !(auth.getPrincipal() instanceof User user)) {

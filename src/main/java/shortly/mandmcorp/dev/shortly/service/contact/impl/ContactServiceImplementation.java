@@ -25,6 +25,7 @@ import shortly.mandmcorp.dev.shortly.service.contact.ContactServiceInterface;
 public class ContactServiceImplementation implements ContactServiceInterface {
     
     private final ContaceRepository contactRepository;
+    private final org.springframework.data.mongodb.core.MongoTemplate mongoTemplate;
     
     /**
      * Searches contacts with various filters and pagination.
@@ -44,24 +45,28 @@ public class ContactServiceImplementation implements ContactServiceInterface {
         log.info("Searching contacts with filters - name: {}, phone: {}, email: {}, type: {}, vehicle: {}, address: {}", 
                 name, phoneNumber, email, type, vehicleNumber, address);
         
-        Page<Contacts> contacts;
-        
+        // Only the caller's company's contacts (the endpoint sits under the public /api-user path,
+        // so this also refuses anonymous callers with a 401).
+        String company = shortly.mandmcorp.dev.shortly.utils.CurrentUser.get().getCompanyId();
+        org.springframework.data.mongodb.core.query.Criteria cr =
+            org.springframework.data.mongodb.core.query.Criteria.where("companyId").is(company);
         if(name != null && !name.isEmpty()) {
-            contacts = contactRepository.findByNameContainingIgnoreCase(name, pageable);
+            cr.and("name").regex(java.util.regex.Pattern.quote(name), "i");
         } else if(phoneNumber != null && !phoneNumber.isEmpty()) {
-            contacts = contactRepository.findByPhoneNumberContaining(phoneNumber, pageable);
+            cr.and("phoneNumber").regex(java.util.regex.Pattern.quote(phoneNumber));
         } else if(email != null && !email.isEmpty()) {
-            contacts = contactRepository.findByEmailContainingIgnoreCase(email, pageable);
+            cr.and("email").regex(java.util.regex.Pattern.quote(email), "i");
         } else if(type != null) {
-            contacts = contactRepository.findByType(type, pageable);
+            cr.and("type").is(type);
         } else if(vehicleNumber != null && !vehicleNumber.isEmpty()) {
-            contacts = contactRepository.findByVehicleNumberContainingIgnoreCase(vehicleNumber, pageable);
+            cr.and("vehicleNumber").regex(java.util.regex.Pattern.quote(vehicleNumber), "i");
         } else if(address != null && !address.isEmpty()) {
-            contacts = contactRepository.findByAddressContainingIgnoreCase(address, pageable);
-        } else {
-            contacts = contactRepository.findAllContacts(pageable);
+            cr.and("address").regex(java.util.regex.Pattern.quote(address), "i");
         }
-        
+        org.springframework.data.mongodb.core.query.Query q = new org.springframework.data.mongodb.core.query.Query(cr);
+        long total = mongoTemplate.count(q, Contacts.class);
+        q.with(pageable);
+        Page<Contacts> contacts = new org.springframework.data.domain.PageImpl<>(mongoTemplate.find(q, Contacts.class), pageable, total);
         return contacts;
     }
 }

@@ -50,6 +50,9 @@ public class ParcelTrackingServiceImplementation implements ParcelTrackingServic
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         User user = (User) auth.getPrincipal();
         UserRole role = user.getRole();
+        if (role != UserRole.CUSTOMER && role != UserRole.VENDOR) {
+            shortly.mandmcorp.dev.shortly.utils.CurrentUser.requireCompany(parcel.getCompanyId(), "Parcel not found with ID: " + parcelId);
+        }
 
         return switch (role) {
             case CUSTOMER, VENDOR -> mapToCustomerResponse(parcel);
@@ -63,6 +66,7 @@ public class ParcelTrackingServiceImplementation implements ParcelTrackingServic
     @PreAuthorize("hasAnyRole('RIDER', 'ADMIN', 'MANAGER')")
     public Parcel updateTrackingStatus(String parcelId, TrackingStatusUpdateRequest request) {
         Parcel parcel = findParcelOrThrow(parcelId);
+        shortly.mandmcorp.dev.shortly.utils.CurrentUser.requireCompany(parcel.getCompanyId(), "Parcel not found with ID: " + parcelId);
         parcel.setParcelStatus(request.getParcelStatus());
 
         if (request.getParcelStatus() == ParcelStatus.DELIVERD) {
@@ -85,8 +89,9 @@ public class ParcelTrackingServiceImplementation implements ParcelTrackingServic
     @PreAuthorize("hasAnyRole('FRONTDESK', 'ADMIN', 'MANAGER')")
     public Parcel assignDriverToParcel(String parcelId, TrackingAssignDriverRequest request) {
         Parcel parcel = findParcelOrThrow(parcelId);
+        shortly.mandmcorp.dev.shortly.utils.CurrentUser.requireCompany(parcel.getCompanyId(), "Parcel not found with ID: " + parcelId);
         User rider = userRepository.findByUserId(request.getRiderId());
-        if (rider == null) {
+        if (rider == null || !java.util.Objects.equals(rider.getCompanyId(), parcel.getCompanyId())) {
             throw new EntityNotFound("Rider not found with ID: " + request.getRiderId());
         }
 

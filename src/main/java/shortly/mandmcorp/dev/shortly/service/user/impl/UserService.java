@@ -384,7 +384,7 @@ public class UserService implements UserServiceInterface {
     @Override
     @PreAuthorize("hasRole('ADMIN') or hasRole('MANAGER')")
     public Page<User> getAllUsers(Pageable pageable) {
-        return userRepository.findAll(pageable);
+        return userRepository.findByCompanyId(shortly.mandmcorp.dev.shortly.utils.CurrentUser.companyId(), pageable);
     }
 
     @Override
@@ -488,8 +488,9 @@ public class UserService implements UserServiceInterface {
     @PreAuthorize("hasRole('ADMIN') or hasRole('MANAGER') or hasRole('FRONTDESK')")
     public UserResponse addOfficeToUser(AddOfficeToUserRequest request) {
         User user = userRepository.findByPhoneNumber(request.getUserPhoneNumber());
+        String company = shortly.mandmcorp.dev.shortly.utils.CurrentUser.companyId();
 
-        if(user == null) {
+        if(user == null || !Objects.equals(user.getCompanyId(), company)) {
             throw new EntityNotFound("User not found");
         }
 
@@ -501,6 +502,7 @@ public class UserService implements UserServiceInterface {
         if(!officeIds.contains(request.getOfficeId())) {
             Office office = officeRepository.findById(request.getOfficeId())
                 .orElseThrow(() -> new EntityNotFound("Office not found: " + request.getOfficeId()));
+            if (!Objects.equals(office.getCompanyId(), company)) throw new EntityNotFound("Office not found: " + request.getOfficeId());
             officeIds.add(request.getOfficeId());
             user.setOfficeIds(officeIds);
             userRepository.save(user);

@@ -25,6 +25,9 @@ public class FuelRequest {
 
     private String officeId;
 
+    /** Owning company (older requests may lack it; they're matched through their station). */
+    private String companyId;
+
     private String station;
 
     private String notes;

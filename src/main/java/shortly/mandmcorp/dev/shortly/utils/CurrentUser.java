@@ -46,6 +46,16 @@ public final class CurrentUser {
         return riders.stream().filter(r -> java.util.Objects.equals(r.getCompanyId(), company)).toList();
     }
 
+    /**
+     * Multi-company guard: 404 unless the record belongs to the logged-in user's company
+     * (a 404 rather than a 403, so another company's ids reveal nothing).
+     */
+    public static void requireCompany(String recordCompanyId, String notFoundMessage) {
+        if (!java.util.Objects.equals(recordCompanyId, companyId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, notFoundMessage);
+        }
+    }
+
     public static boolean isManager(User user) {
         return user.getRole() == UserRole.MANAGER;
     }

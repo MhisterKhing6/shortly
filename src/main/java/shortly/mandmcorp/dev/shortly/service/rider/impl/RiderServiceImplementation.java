@@ -846,6 +846,11 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         User manager = (User) auth.getPrincipal();
         DeliveryAssignments assignment = deliveryAssignmentsRepository.findById(assignmentId)
             .orElseThrow(() -> new EntityNotFound("Assignment not found"));
+        CurrentUser.requireCompany(assignment.getCompanyId(), "Assignment not found");
+        if (manager.getRole() == UserRole.MANAGER && !java.util.Objects.equals(CurrentUser.officeId(manager), assignment.getOfficeId())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "This assignment belongs to another station");
+        }
 
         assignment.setStatus(statusRequest.getStatus());
         if(statusRequest.getStatus() == DeliveryStatus.DELIVERED) {
@@ -1008,7 +1013,8 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         User rider = userRepository.findById(riderId)
             .orElseThrow(() -> new EntityNotFound("Rider not found"));
         User caller = CurrentUser.get();
-        if (caller.getRole() != UserRole.ADMIN) {
+        CurrentUser.requireCompany(rider.getCompanyId(), "Rider not found");
+        if (caller.getRole() != UserRole.ADMIN && caller.getRole() != UserRole.SUPERADMIN) {
             String own = CurrentUser.officeId(caller);
             if (own == null || rider.getOfficeIds() == null || !rider.getOfficeIds().contains(own)) {
                 throw new org.springframework.web.server.ResponseStatusException(
@@ -1111,6 +1117,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
 
         DeliveryAssignments assignment = deliveryAssignmentsRepository.findById(reconcilationRiderRequest.getAssignmentId())
             .orElseThrow(() -> new EntityNotFound("Assignment not found"));
+        CurrentUser.requireCompany(assignment.getCompanyId(), "Assignment not found");
         ReconciliationValidator.validate(reconcilationRiderRequest, assignment);
 
         assignment.setPayed(true);
@@ -1162,6 +1169,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
     public UserResponse resendConfirmationCodeToReceiver(String assignmentId) {
          DeliveryAssignments assignment = deliveryAssignmentsRepository.findById(assignmentId)
             .orElseThrow(() -> new EntityNotFound("Assignment not found"));
+        CurrentUser.requireCompany(assignment.getCompanyId(), "Assignment not found");
 
         String riderPhone = assignment.getRiderInfo() != null ? assignment.getRiderInfo().getRiderPhoneNumber() : "";
         String riderName = assignment.getRiderInfo() != null ? assignment.getRiderInfo().getRiderName() : "";
@@ -1536,6 +1544,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
             .orElseThrow(() -> new EntityNotFound("Assignment not found"));
 
         // Authorization check
+        if (user.getRole() != UserRole.RIDER) CurrentUser.requireCompany(assignment.getCompanyId(), "Assignment not found");
         if (user.getRole() == UserRole.RIDER) {
             String assignedRiderId = assignment.getRiderInfo() != null ? assignment.getRiderInfo().getRiderId() : null;
             if (assignedRiderId == null || !assignedRiderId.equals(user.getUserId())) {
@@ -1681,6 +1690,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         DeliveryAssignments assignment = deliveryAssignmentsRepository.findById(assignmentId)
             .orElseThrow(() -> new EntityNotFound("Delivery assignment not found: " + assignmentId));
 
+        CurrentUser.requireCompany(assignment.getCompanyId(), "Delivery assignment not found: " + assignmentId);
         String callerOffice = CurrentUser.officeId(frontDesk);
         if(frontDesk.getRole() != UserRole.ADMIN && (callerOffice == null || !callerOffice.equals(assignment.getOfficeId()))) {
             throw new WrongCredentialsException("User does not have permission to remove parcel from assignment");
@@ -1840,6 +1850,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         FuelRequest fuelRequest = new FuelRequest();
         fuelRequest.setRiderInfo(riderInfo);
         fuelRequest.setOfficeId(officeId);
+        fuelRequest.setCompanyId(user.getCompanyId());
         fuelRequest.setStation(request.getStation());
         fuelRequest.setFuleStationPhoneNumber(request.getFuelStationNumber());
         fuelRequest.setAttendantPhoneNumber(request.getAttendantNumber());
@@ -1857,7 +1868,21 @@ public class RiderServiceImplementation implements RiderServiceInterface {
     @Override
     @PreAuthorize("hasAnyRole('FRONTDESK', 'MANAGER', 'ADMIN')")
     public Page<FuelRequest> getFuelRequests(Pageable pageable) {
-        return fuelRequestRepository.findAll(pageable);
+        Query query = new Query(companyFuelCriteria());
+        long total = mongoTemplate.count(query, FuelRequest.class);
+        query.with(pageable.getSort().isSorted() ? pageable.getSort()
+            : org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt"));
+        query.skip((long) pageable.getPageNumber() * pageable.getPageSize()).limit(pageable.getPageSize());
+        return new PageImpl<>(mongoTemplate.find(query, FuelRequest.class), pageable, total);
+    }
+
+    /** Fuel requests of the caller's company: those stamped with it, or (older ones) raised at one of its stations. */
+    private Criteria companyFuelCriteria() {
+        String company = CurrentUser.companyId();
+        List<String> offices = mongoTemplate.find(new Query(Criteria.where("companyId").is(company)), Office.class)
+            .stream().map(Office::getId).toList();
+        return new Criteria().orOperator(Criteria.where("companyId").is(company).ne(null),
+            new Criteria().andOperator(Criteria.where("companyId").exists(false), Criteria.where("officeId").in(offices)));
     }
 
     @Override
@@ -1877,10 +1902,11 @@ public class RiderServiceImplementation implements RiderServiceInterface {
     @Override
     @PreAuthorize("hasAnyRole('FRONTDESK', 'MANAGER', 'ADMIN')")
     public FuelRequestStatsResponse getFuelRequestStats() {
-        long total = fuelRequestRepository.count();
-        long approved = fuelRequestRepository.countByStatus(FuelRequestStatus.APPROVED);
-        long pending = fuelRequestRepository.countByStatus(FuelRequestStatus.PENDING);
-        long rejected = fuelRequestRepository.countByStatus(FuelRequestStatus.REJECTED);
+        Criteria scope = companyFuelCriteria();
+        long total = mongoTemplate.count(new Query(scope), FuelRequest.class);
+        long approved = mongoTemplate.count(new Query(new Criteria().andOperator(scope, Criteria.where("status").is(FuelRequestStatus.APPROVED))), FuelRequest.class);
+        long pending = mongoTemplate.count(new Query(new Criteria().andOperator(scope, Criteria.where("status").is(FuelRequestStatus.PENDING))), FuelRequest.class);
+        long rejected = mongoTemplate.count(new Query(new Criteria().andOperator(scope, Criteria.where("status").is(FuelRequestStatus.REJECTED))), FuelRequest.class);
         return new FuelRequestStatsResponse(total, approved, pending, rejected);
     }
 
@@ -1889,6 +1915,9 @@ public class RiderServiceImplementation implements RiderServiceInterface {
     public FuelRequest updateFuelRequest(String fuelRequestId, FuelRequestUpdateDto request) {
         FuelRequest fuelRequest = fuelRequestRepository.findById(fuelRequestId)
                 .orElseThrow(() -> new EntityNotFound("Fuel request not found"));
+        if (!mongoTemplate.exists(new Query(new Criteria().andOperator(Criteria.where("_id").is(fuelRequestId), companyFuelCriteria())), FuelRequest.class)) {
+            throw new EntityNotFound("Fuel request not found");
+        }
         FuelRequestStatus before = fuelRequest.getStatus();
 
         if (request.getStation() != null) fuelRequest.setStation(request.getStation());

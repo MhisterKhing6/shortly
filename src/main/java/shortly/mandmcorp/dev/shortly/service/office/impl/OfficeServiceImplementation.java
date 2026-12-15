@@ -258,8 +258,14 @@ public class OfficeServiceImplementation implements OfficeServiceInterface {
         
         Location location = locationRepository.findById(locationId)
             .orElseThrow(() -> new EntityNotFound("Location not found"));
-        
-        List<Office> offices = officeRepository.findByLocation(location);
+        String company = shortly.mandmcorp.dev.shortly.utils.CurrentUser.companyId();
+        // Only the caller's company's stations; a location of another company is "not found".
+        List<Office> offices = officeRepository.findByLocation(location).stream()
+            .filter(o -> java.util.Objects.equals(o.getCompanyId(), company))
+            .collect(Collectors.toList());
+        if (offices.isEmpty() && !java.util.Objects.equals(location.getCompanyId(), company)) {
+            throw new EntityNotFound("Location not found");
+        }
         
         LocationWithOfficesResponse response = new LocationWithOfficesResponse();
         response.setId(location.getId());
@@ -292,6 +298,7 @@ public class OfficeServiceImplementation implements OfficeServiceInterface {
     public List<Shelf> getOfficeShelf(String officeId) {
         Office office = officeRepository.findById(officeId)
             .orElseThrow(() -> new EntityNotFound("Office not found"));
+        shortly.mandmcorp.dev.shortly.utils.CurrentUser.requireCompany(office.getCompanyId(), "Office not found");
         return shelfRepository.findByOffice(office);
     }
     @Override
@@ -329,7 +336,10 @@ public class OfficeServiceImplementation implements OfficeServiceInterface {
     }
     @Override
     public List<Parcel> getParcelsByAddressNumber(String phoneNumber) {
-        return parcelRepository.findByRecieverPhoneNumberAndIsDeliveredFalse(phoneNumber);
+        String company = shortly.mandmcorp.dev.shortly.utils.CurrentUser.companyId();
+        return parcelRepository.findByRecieverPhoneNumberAndIsDeliveredFalse(phoneNumber).stream()
+            .filter(p -> java.util.Objects.equals(p.getCompanyId(), company))
+            .collect(Collectors.toList());
     }
 
     @Override
@@ -359,6 +369,7 @@ public class OfficeServiceImplementation implements OfficeServiceInterface {
         Office office = officeRepository.findById(officeId)
             .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.NOT_FOUND, "Office not found"));
+        shortly.mandmcorp.dev.shortly.utils.CurrentUser.requireCompany(office.getCompanyId(), "Office not found");
         if (parcelRepository.existsByOfficeId(officeId)) {
             throw conflict("Station has parcels; it can't be deleted");
         }
@@ -382,6 +393,7 @@ public class OfficeServiceImplementation implements OfficeServiceInterface {
         Location location = locationRepository.findById(locationId)
             .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.NOT_FOUND, "Location not found"));
+        shortly.mandmcorp.dev.shortly.utils.CurrentUser.requireCompany(location.getCompanyId(), "Location not found");
         if (!officeRepository.findByLocation(location).isEmpty()) {
             throw conflict("Location has stations; delete or move them first");
         }
