@@ -43,6 +43,19 @@ public class SecurityConfig {
                 .requestMatchers("/api-call-center/telephony/hooks/**", "/api-call-center/sms/inbound/**", "/ws/**").permitAll()
                 .anyRequest().authenticated()
             )
+            // No token: Storage Hub answers 401 so the app sends the user back to sign in. Other paths keep the old 403,
+            // which existing clients rely on. (Expired or bad tokens already get 401 from JWTAuthenticationFilter.)
+            .exceptionHandling(e -> e.authenticationEntryPoint((request, response, ex) -> {
+                String path = request.getRequestURI().substring(request.getContextPath().length());
+                if (path.startsWith("/api-storage/")) {
+                    response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType("application/json");
+                    response.setCharacterEncoding("UTF-8");
+                    response.getWriter().write("{\"message\":\"Sign in to continue.\",\"data\":null}");
+                } else {
+                    response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN, "Access Denied");
+                }
+            }))
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
