@@ -68,6 +68,8 @@ r2:
   public-base-url: ${R2_PUBLIC_BASE_URL}
   # Private bucket for Storage Hub photos: never public, served only through signed links.
   storage-bucket: ${R2_STORAGE_BUCKET:mnm-storage-private}
+  # Private bucket for contact-centre call recordings and voicemail (defaults to the Storage Hub's private bucket).
+  cc-bucket: ${R2_CC_BUCKET:${R2_STORAGE_BUCKET:mnm-storage-private}}
 
 jimi:
   appKey: ${JIMI_APP_KEY}
@@ -89,3 +91,13 @@ shortly:
     # Text receivers a "parcel arrived" SMS with the /receive link (costs an SMS per parcel).
     receiver-arrival-enabled: ${RECEIVER_ARRIVAL_SMS:false}
 
+# Contact centre calls through a phone provider (CONTACT_CENTRE_TELEPHONY_SPEC). Keys live here only.
+telephony:
+  # Public address of this backend, as the provider reaches it (used for callback, digits and recording addresses).
+  public-base-url: ${TELEPHONY_PUBLIC_BASE_URL:}
+  hold-music-url: ${TELEPHONY_HOLD_MUSIC_URL:}
+  africastalking:
+    username: ${AT_USERNAME:}
+    api-key: ${AT_API_KEY:}
+    # Long random secret in every notification address (Africa's Talking doesn't sign callbacks). At least 24 characters.
+    hook-secret: ${AT_HOOK_SECRET:}
