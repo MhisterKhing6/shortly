@@ -52,6 +52,11 @@ public class CustomerLinkService {
         }
     }
 
+    /** The frontend address links point at (no trailing slash). */
+    public String frontendBase() {
+        return frontendBaseUrl;
+    }
+
     /** Creates a token for the phone and returns it (only its hash is stored). Null for no phone. */
     public String issue(String kind, String phone, long ttlMs) {
         String normalized = PhoneNumberUtils.normalizeGhana(phone);
