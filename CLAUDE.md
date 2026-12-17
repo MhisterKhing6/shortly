@@ -44,6 +44,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `MAILTRAP_API_TOKEN`: Mailtrap Sending API token (`MAILTRAP_API_URL`, `MAILTRAP_FROM_NAME` have defaults)
 - `MAIL_FROM`: sender email address for outbound mail (default `no-reply@shortly.com`)
 - `R2_STORAGE_BUCKET`: private R2 bucket for Storage Hub item photos (default `mnm-storage-private`; must not be public)
+- Contact-centre calls (optional; calls through the system stay off until set and switched on in settings): `AT_USERNAME`, `AT_API_KEY` (Africa's Talking), `AT_HOOK_SECRET` (≥ 24 random characters, part of every callback address — never log it), `TELEPHONY_PUBLIC_BASE_URL` (this backend's public address including `/shortly`), `TELEPHONY_HOLD_MUSIC_URL` (optional), `R2_CC_BUCKET` (private bucket for recordings/voicemail, defaults to `R2_STORAGE_BUCKET`), `shortly.cc.sms-inbound-secret` (≥ 24 chars, for SMS satisfaction replies)
 - `FIREBASE_SERVICE_ACCOUNT_JSON` (optional): service-account key of the client's Firebase project (the JSON, base64 of it, or a file path). Unset = no push; riders get SMS instead
 
 ### Server configuration
@@ -87,6 +88,8 @@ Parcel and delivery management system for a courier service. Standard Spring Boo
 | `ModuleAccessController` | `/api-admin` (`/users/{id}/modules`, `/companies/{id}/products`, `/modules/migrate`) | ADMIN (own company), SUPERADMIN for products/migrate |
 | `StorageController` | `/api-storage` | Storage roles (see Storage Hub) |
 | `StoragePublicController` | `/api-storage/public/receipts/{token}` | Public, rate-limited per IP |
+| `ContactCentreController` | `/api-call-center/contact` | CALLCENTER (agents), MANAGER/ADMIN (supervisors); module CONTACT_CENTRE |
+| `TelephonyHookController` | `/api-call-center/telephony/hooks/{provider}/{secret}/{kind}`, `/api-call-center/sms/inbound/{secret}` | Public, checked by the secret in the path |
 
 ### Key cross-cutting patterns
 
@@ -132,6 +135,8 @@ String officeId = (user.getOfficeIds() != null && !user.getOfficeIds().isEmpty()
 
 **Storage Hub (STORAGE_HUB_BACKEND_SPEC / SRS v0.1)**: `controller/storage`, `service/storagehub`, `model/storage` (collections `storage_*`). Rules are the pure `StorageRules` (unit-tested), the backend copy of the frontend's `storageRules.ts`; change both together. Storage roles (INTAKE, STOREKEEPER, RELEASE, SUPERVISOR, ADMIN, AUDITOR) come from `storage_staff`, else defaults in `StorageAccess` (company ADMIN = storage ADMIN everywhere; MANAGER = all but ADMIN/AUDITOR at facilities linked to their office). Item photos go to a **private** R2 bucket (`r2.storage-bucket`) with EXIF/GPS stripped (`ImageMetadataStripper`) and are served as 5-minute presigned links (`R2Config.r2Presigner`). Releases claim each item with a conditional update inside a transaction; release codes are BCrypt-hashed in `storage_otps`. Booking creation is idempotent on `companyId + idempotencyKey`. Events (`storage_events`) and `storage_audit` are append-only. The public receipt (`rc_` token) returns only the allowed fields and expires 90 days after the booking closes. Reminder/overdue SMS run hourly from `StorageJobs` (`shortly.storage.reminder-cron`).
 
+**Contact centre (CONTACT_CENTRE_BACKEND_SPEC + TELEPHONY_SPEC)**: `controller/cc`, `service/cc`, `service/cc/telephony`, `model/cc` (collections `cc_*`). Rules are the pure `CcRules` (unit-tested), the backend copy of the frontend's `ccRules.ts`/`ccCalls.ts`; change both together. Roles: CALLCENTER = agent (sees own work), MANAGER = station supervisor (other station → 403), ADMIN/SUPERADMIN = HQ. Queue work (`cc_tasks`) is created by `CcParcelSync` (AfterSave listeners on `Parcel` and `DeliveryAssignments`), `CcJobs` (every 5 min) and outcomes; tasks dedupe on `sourceKey`. Claims and offers use conditional updates. Outcomes (`CcOutcomeService`) apply the disposition effects to parcels/tickets in a transaction; SMS go out after commit (`CcCore.afterCommit`). **Calls**: provider behind `TelephonyProvider` (only `AfricasTalkingProvider` today; it can't hang up/hold/send digits by API — the browser kit does). Browser agents dial the call id; our voice hook looks the call up by it (`clientDialedNumber`). Incoming calls are queued with `<Enqueue name=callId>` and offered one agent at a time (`CcRouting`; agent becoming AVAILABLE triggers an offer through `CcCore.onAgentAvailable`); an agent's answer is bridged with `<Dequeue>`. Call status only moves forward (`CcRules.canMove`). Recordings/voicemail are copied into the private R2 bucket (`CcRecordingStore`) and streamed through the API; provider links are never stored. Live events go over the WebSocket `/ws/contact` (first frame `{"type":"auth","token":…}` within 5 s; in-memory hub `CcEvents`, single instance only); `GET /agents/me` is the polling fallback. `TelephonyJobs` expire offers (5 s), close stuck calls (1 min) and delete recordings past retention nightly.
+
 **Phone GPS**: rider location and track (`RiderTrackingService`) return the newer of the tracker and phone positions (`source: TRACKER|PHONE`), and fill tracker gaps longer than 5 minutes with phone points. Riders without a tracker get their phone position instead of a 422.
 
 **Jimi GPS calls** go through `JimiTokenService` first (caches/refreshes an OAuth token in the `jimi_access_tokens` collection, singleton doc id `"jimi-token"`) before `JimiApiService` signs (MD5) and sends the actual location/track request — never call the Jimi REST API without going through the token service.
@@ -139,7 +144,7 @@ String officeId = (user.getOfficeIds() != null && !user.getOfficeIds().isEmpty()
 ### Authentication & Security
 
 - Phone number is the username for authentication
-- JWT required for all endpoints except `/api-user/**`, `GET /api-storage/public/**`, `/api-company/register`, `/api-company/verify-email`, `/api-company/resend-verification`, `/health/**`, `/swagger-ui/**`, `/v3/api-docs/**`, `/api-tracking/*/track`
+- JWT required for all endpoints except `/api-user/**`, `GET /api-storage/public/**`, `/api-call-center/telephony/hooks/**`, `/api-call-center/sms/inbound/**`, `/ws/**` (token sent in the first frame), `/api-company/register`, `/api-company/verify-email`, `/api-company/resend-verification`, `/health/**`, `/swagger-ui/**`, `/v3/api-docs/**`, `/api-tracking/*/track`
 - Stateless sessions (no server-side session storage)
 
 ## Database
@@ -156,6 +161,7 @@ String officeId = (user.getOfficeIds() != null && !user.getOfficeIds().isEmpty()
 - Fleet: `fleet_settings`, `fleet_vehicles`, `fleet_vehicle_events`, `fleet_documents`, `fleet_transfers`, `fleet_disposals`, `fleet_inspections`, `fleet_checkouts`, `fleet_defects`, `fleet_work_orders`, `fleet_incidents`, `fleet_fuel`, `fleet_observations`
 - People & HR: `people_settings`, `people_employees`, `people_documents`, `people_salary_changes`, `people_timeline`, `people_training`, `people_training_sessions`, `people_probations`, `people_attendance`, `people_attendance_reports`, `people_leave`, `people_reviews`, `people_kpi_plans`, `people_recognitions`, `people_cases`, `people_movements`, `people_exits`, `people_critical_roles`, `people_retaliation_watch`, `people_pay_adjustments`, `people_payroll_months`, `people_disposals`, `people_alerts`
 - Storage Hub: `storage_facilities`, `storage_locations`, `storage_customers`, `storage_bookings`, `storage_items`, `storage_photos`, `storage_events`, `storage_authorisations`, `storage_otps`, `storage_payments`, `storage_receipts`, `storage_incidents`, `storage_overrides`, `storage_counts`, `storage_staff`, `storage_audit`, `storage_job_runs`
+- Contact centre: `cc_settings`, `cc_tasks`, `cc_interactions`, `cc_tickets`, `cc_qa_reviews`, `cc_agents`, `cc_agent_status_log`, `cc_articles`, `cc_templates`, `cc_access_log`, `cc_calls`, `cc_phone_lines`, `cc_provider_events` (30-day TTL)
 - Rider app: `rider_locations` (phone GPS, `_id` = `riderId_at`, 90-day TTL), `rider_devices` (FCM tokens, `_id` = token)
 
 ### Indexes

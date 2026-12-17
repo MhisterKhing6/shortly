@@ -141,6 +141,39 @@ public class IndexInitializer implements ApplicationRunner {
         ensure("storage_photos", compound("company_item_idx", "companyId", "itemId"));
         ensure("storage_job_runs", new Index().on("at", Sort.Direction.ASC).expire(Duration.ofDays(30)).named("ttl_30d"));
 
+        // Contact centre (CONTACT_CENTRE_BACKEND_SPEC / TELEPHONY_SPEC)
+        ensure("cc_tasks", compound("company_status_office_idx", "companyId", "status", "officeId"));
+        ensure("cc_tasks", compound("company_source_idx", "companyId", "sourceKey"));
+        ensure("cc_tasks", compound("parcel_kind_status_idx", "parcelId", "kind", "status"));
+        ensure("cc_tasks", new Index().on("ticketId", Sort.Direction.ASC).sparse().named("ticket_idx"));
+        ensure("cc_tasks", compound("company_phone_idx", "companyId", "phone"));
+        ensure("cc_tasks", compound("claimed_idx", "claimedById", "status"));
+        ensure("cc_interactions", compound("company_started_idx", "companyId", "startedAt"));
+        ensure("cc_interactions", compound("agent_started_idx", "agentId", "startedAt"));
+        ensure("cc_interactions", new Index().on("taskId", Sort.Direction.ASC).sparse().named("task_idx"));
+        ensure("cc_interactions", new Index().on("ticketId", Sort.Direction.ASC).sparse().named("ticket_idx"));
+        ensure("cc_interactions", compound("company_phone_idx", "companyId", "phone"));
+        ensure("cc_interactions", new Index().on("callId", Sort.Direction.ASC).sparse().named("call_idx"));
+        ensure("cc_tickets", compound("company_ref_unique", "companyId", "ref").unique());
+        ensure("cc_tickets", compound("company_status_idx", "companyId", "status", "resolveDueAt"));
+        ensure("cc_tickets", compound("company_phone_idx", "companyId", "phone"));
+        ensure("cc_qa_reviews", compound("company_agent_idx", "companyId", "agentId", "createdAt"));
+        ensure("cc_qa_reviews", new Index().on("interactionId", Sort.Direction.ASC).named("interaction_idx"));
+        ensure("cc_agents", compound("company_office_status_idx", "companyId", "officeId", "status"));
+        ensure("cc_agent_status_log", compound("agent_at_idx", "agentId", "at"));
+        ensure("cc_agent_status_log", compound("company_at_idx", "companyId", "at"));
+        ensure("cc_access_log", compound("company_at_idx", "companyId", "at"));
+        ensure("cc_templates", new Index().on("companyId", Sort.Direction.ASC).named("company_idx"));
+        ensure("cc_articles", new Index().on("companyId", Sort.Direction.ASC).named("company_idx"));
+        ensure("cc_calls", compound("company_created_idx", "companyId", "createdAt"));
+        ensure("cc_calls", compound("company_status_idx", "companyId", "status"));
+        ensure("cc_calls", compound("agent_created_idx", "agentId", "createdAt"));
+        ensure("cc_calls", new Index().on("providerCallId", Sort.Direction.ASC).sparse().named("provider_call_idx"));
+        ensure("cc_calls", new Index().on("providerLegIds", Sort.Direction.ASC).named("provider_leg_idx"));
+        ensure("cc_calls", compound("company_phone_idx", "companyId", "customerPhone"));
+        ensure("cc_phone_lines", new Index().on("number", Sort.Direction.ASC).unique().named("number_unique"));
+        ensure("cc_phone_lines", compound("company_office_idx", "companyId", "officeId"));
+        ensure("cc_provider_events", new Index().on("receivedAt", Sort.Direction.ASC).expire(Duration.ofDays(30)).named("ttl_30d"));
     }
 
     private static Index compound(String name, String... fields) {

@@ -39,6 +39,8 @@ public class SecurityConfig {
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 .requestMatchers("/api-tracking/*/track").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api-storage/public/**").permitAll()
+                // Phone/SMS provider notifications (secret in the address) and the contact-centre WebSocket (token in the first frame)
+                .requestMatchers("/api-call-center/telephony/hooks/**", "/api-call-center/sms/inbound/**", "/ws/**").permitAll()
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
