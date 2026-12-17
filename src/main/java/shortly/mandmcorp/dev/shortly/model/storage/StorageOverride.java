@@ -25,6 +25,7 @@ public class StorageOverride {
     private String facilityId;
     private OverrideKind kind;
     private String bookingId;
+    private String bookingRef;
     @Builder.Default private List<String> itemIds = new ArrayList<>();
     private String reason;
     private OverrideStatus status;

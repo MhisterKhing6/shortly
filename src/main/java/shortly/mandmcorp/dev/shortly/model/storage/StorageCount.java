@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Transient;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import lombok.AllArgsConstructor;
@@ -24,6 +25,8 @@ public class StorageCount {
     private String facilityId;
     /** The locations chosen. */
     @Builder.Default private List<String> locationIds = new ArrayList<>();
+    /** Readable paths of locationIds, same order ("Zone A › Rack 2"). Filled when read. */
+    @Transient private List<String> locationNames;
     /** The chosen locations and everything under them. */
     @Builder.Default private List<String> scopeLocationIds = new ArrayList<>();
     @Builder.Default private List<Line> expectedItems = new ArrayList<>();
@@ -51,6 +54,17 @@ public class StorageCount {
         private Long at;
         private String byName;
         private String note;
+        /** The item's status when the count finished (on report lines). */
+        private String status;
+        // Filled when read, from the item and the facility's locations:
+        @Transient private String category;
+        @Transient private String description;
+        /** Missing items: where the item should have been. */
+        @Transient private String locationPath;
+        /** Where the item is recorded. */
+        @Transient private String recordedPath;
+        /** Where it was scanned. */
+        @Transient private String foundPath;
     }
 
     @Data

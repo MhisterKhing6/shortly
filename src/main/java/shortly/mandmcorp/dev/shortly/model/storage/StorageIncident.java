@@ -28,7 +28,10 @@ public class StorageIncident {
     private String category;
     private String description;
     @Builder.Default private List<String> itemIds = new ArrayList<>();
+    /** Printed refs of itemIds, same order. */
+    private List<String> itemRefs;
     private String bookingId;
+    private String bookingRef;
     @Builder.Default private List<String> evidencePhotoIds = new ArrayList<>();
     private Severity severity;
     private IncidentStatus status;

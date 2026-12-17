@@ -154,7 +154,8 @@ public class StorageBookingService {
         d.events = core.mongo().find(new Query(Criteria.where("bookingId").is(b.getId())).with(Sort.by(Sort.Direction.DESC, "at")), StorageEvent.class);
         d.authorisations = core.mongo().find(new Query(Criteria.where("bookingId").is(b.getId())).with(Sort.by("createdAt")), StorageAuthorisation.class)
                 .stream().map(a -> authorisationView(c, a)).toList();
-        d.incidents = core.mongo().find(new Query(Criteria.where("bookingId").is(b.getId())).with(Sort.by(Sort.Direction.DESC, "openedAt")), StorageIncident.class);
+        d.incidents = new StorageLabels(core).incidents(core.mongo().find(new Query(Criteria.where("bookingId").is(b.getId()))
+                .with(Sort.by(Sort.Direction.DESC, "openedAt")), StorageIncident.class));
         d.receipts = core.mongo().find(new Query(Criteria.where("bookingId").is(b.getId())).with(Sort.by("at")), StorageReceipt.class);
         return d;
     }

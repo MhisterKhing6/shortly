@@ -95,7 +95,7 @@ public class StorageOpsService {
         boolean selfApproved = canDecide(c, body.kind());
         StorageOverride o = core.mongo().insert(StorageOverride.builder()
                 .companyId(c.companyId()).facilityId(facilityId).kind(body.kind())
-                .bookingId(booking == null ? null : booking.getId()).itemIds(itemIds).reason(body.reason().trim())
+                .bookingId(booking == null ? null : booking.getId()).bookingRef(booking == null ? null : booking.getRef()).itemIds(itemIds).reason(body.reason().trim())
                 .status(selfApproved ? OverrideStatus.APPROVED : OverrideStatus.PENDING)
                 .requestedAt(now).requestedById(c.id()).requestedByName(c.name())
                 .decidedAt(selfApproved ? now : null).decidedById(selfApproved ? c.id() : null).decidedByName(selfApproved ? c.name() : null)
@@ -189,7 +189,7 @@ public class StorageOpsService {
             StorageIncident created = core.mongo().insert(StorageIncident.builder()
                     .companyId(c.companyId()).facilityId(b.getFacilityId()).ref(StorageRules.incidentRef(core.nextSeq("incident", c.companyId())))
                     .category(category).description(body.description().trim()).itemIds(items.stream().map(StorageItem::getId).toList())
-                    .bookingId(b.getId()).evidencePhotoIds(evidence).severity(severity).status(IncidentStatus.OPEN)
+                    .itemRefs(items.stream().map(StorageItem::getRef).toList()).bookingId(b.getId()).bookingRef(b.getRef()).evidencePhotoIds(evidence).severity(severity).status(IncidentStatus.OPEN)
                     .openedAt(now).openedById(c.id()).openedByName(c.name())
                     .build());
             for (StorageItem i : items) {
@@ -425,6 +425,7 @@ public class StorageOpsService {
         StorageCount cnt = count(id);
         if (cnt.getStatus() != CountStatus.OPEN) throw StorageCore.conflict("This count is already finished.");
         StorageCount.Report report = StorageRules.countDiscrepancies(cnt.getExpectedItems(), cnt.getScans());
+        new StorageLabels(core).stampStatus(report);
         StorageCount done = core.mongo().findAndModify(new Query(Criteria.where("_id").is(cnt.getId()).and("status").is(CountStatus.OPEN)),
                 new Update().set("status", CountStatus.FINISHED).set("finishedAt", System.currentTimeMillis()).set("finishedByName", c.name()).set("report", report),
                 FindAndModifyOptions.options().returnNew(true), StorageCount.class);

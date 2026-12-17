@@ -38,9 +38,10 @@ public class StorageController {
     private final StoragePhotoService photos;
     private final StorageOpsService ops;
     private final StorageReportService reports;
+    private final StorageLabels labels;
 
     public StorageController(StorageSetupService setup, StorageBookingService bookings, StorageReleaseService release,
-                             StorageItemService items, StoragePhotoService photos, StorageOpsService ops, StorageReportService reports) {
+                             StorageItemService items, StoragePhotoService photos, StorageOpsService ops, StorageReportService reports, StorageLabels labels) {
         this.setup = setup;
         this.bookings = bookings;
         this.release = release;
@@ -48,6 +49,7 @@ public class StorageController {
         this.photos = photos;
         this.ops = ops;
         this.reports = reports;
+        this.labels = labels;
     }
 
     // ---- 3.1 Me, dashboard, lookup ----
@@ -157,52 +159,56 @@ public class StorageController {
     // ---- 3.6 Overrides ----
     @GetMapping("/overrides")
     public List<StorageOverride> overrides(@RequestParam(required = false) String status, @RequestParam(required = false) String facilityId) {
-        return ops.overrides(status, facilityId);
+        return labels.overrides(ops.overrides(status, facilityId));
     }
 
     @PostMapping("/overrides")
-    public StorageOverride requestOverride(@RequestBody OverrideBody body) { return ops.requestOverride(body); }
+    public StorageOverride requestOverride(@RequestBody OverrideBody body) { return labels.override(ops.requestOverride(body)); }
 
     @PostMapping("/overrides/{id}/decision")
-    public StorageOverride decide(@PathVariable String id, @RequestBody DecisionBody body) { return ops.decide(id, body); }
+    public StorageOverride decide(@PathVariable String id, @RequestBody DecisionBody body) { return labels.override(ops.decide(id, body)); }
 
     // ---- 3.7 Exceptions ----
     @GetMapping("/incidents")
     public List<StorageIncident> incidents(@RequestParam(required = false) String facilityId, @RequestParam(required = false) String status,
                                            @RequestParam(required = false) String category) {
-        return ops.incidents(facilityId, status, category);
+        return labels.incidents(ops.incidents(facilityId, status, category));
     }
 
     @GetMapping("/incidents/{id}")
-    public StorageIncident incident(@PathVariable String id) { return ops.incident(id); }
+    public StorageIncident incident(@PathVariable String id) { return labels.incident(ops.incident(id)); }
 
     @PostMapping("/incidents")
-    public StorageIncident openIncident(@RequestBody IncidentBody body) { return ops.open(body); }
+    public StorageIncident openIncident(@RequestBody IncidentBody body) { return labels.incident(ops.open(body)); }
 
     @PostMapping("/incidents/{id}/actions")
-    public StorageIncident incidentAction(@PathVariable String id, @RequestBody IncidentActionBody body) { return ops.action(id, body); }
+    public StorageIncident incidentAction(@PathVariable String id, @RequestBody IncidentActionBody body) { return labels.incident(ops.action(id, body)); }
 
     @PostMapping("/incidents/{id}/resolve")
-    public StorageIncident resolve(@PathVariable String id, @RequestBody ResolveBody body) { return ops.resolve(id, body); }
+    public StorageIncident resolve(@PathVariable String id, @RequestBody ResolveBody body) { return labels.incident(ops.resolve(id, body)); }
 
     @PostMapping("/incidents/{id}/close")
-    public StorageIncident close(@PathVariable String id) { return ops.close(id); }
+    public StorageIncident close(@PathVariable String id) { return labels.incident(ops.close(id)); }
 
     // ---- 3.8 Stock counts ----
     @GetMapping("/counts")
-    public List<StorageCount> counts(@RequestParam(required = false) String facilityId) { return ops.counts(facilityId); }
+    public List<StorageCount> counts(@RequestParam(required = false) String facilityId) { return labels.counts(ops.counts(facilityId)); }
 
     @PostMapping("/counts")
-    public StorageCount startCount(@RequestBody CountBody body) { return ops.startCount(body); }
+    public StorageCount startCount(@RequestBody CountBody body) { return labels.count(ops.startCount(body)); }
 
     @GetMapping("/counts/{id}")
-    public StorageCount count(@PathVariable String id) { return ops.count(id); }
+    public StorageCount count(@PathVariable String id) { return labels.count(ops.count(id)); }
 
     @PostMapping("/counts/{id}/scan")
-    public StorageOpsService.CountScan scan(@PathVariable String id, @RequestBody ScanBody body) { return ops.scan(id, body); }
+    public StorageOpsService.CountScan scan(@PathVariable String id, @RequestBody ScanBody body) {
+        StorageOpsService.CountScan out = ops.scan(id, body);
+        labels.count(out.count);
+        return out;
+    }
 
     @PostMapping("/counts/{id}/finish")
-    public StorageCount finish(@PathVariable String id) { return ops.finish(id); }
+    public StorageCount finish(@PathVariable String id) { return labels.count(ops.finish(id)); }
 
     // ---- 3.9 Reports, exports, audit ----
     @GetMapping("/reports/{kind}")
