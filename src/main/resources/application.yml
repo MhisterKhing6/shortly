@@ -66,6 +66,8 @@ r2:
   secret-access-key: ${R2_SECRET_ACCESS_KEY}
   bucket: ${R2_BUCKET:mnm-parcel-images}
   public-base-url: ${R2_PUBLIC_BASE_URL}
+  # Private bucket for Storage Hub photos: never public, served only through signed links.
+  storage-bucket: ${R2_STORAGE_BUCKET:mnm-storage-private}
 
 jimi:
   appKey: ${JIMI_APP_KEY}

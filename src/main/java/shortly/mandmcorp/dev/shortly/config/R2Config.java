@@ -11,6 +11,7 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
  * Cloudflare R2 is S3-compatible, so it's accessed via the AWS S3 SDK
@@ -32,6 +33,20 @@ public class R2Config {
     @Bean
     public S3Client r2Client() {
         return S3Client.builder()
+                .endpointOverride(URI.create("https://" + accountId + ".r2.cloudflarestorage.com"))
+                .region(Region.of("auto"))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(accessKeyId, secretAccessKey)))
+                .serviceConfiguration(S3Configuration.builder()
+                        .pathStyleAccessEnabled(true)
+                        .build())
+                .build();
+    }
+
+    /** Signs short-lived GET links for private objects (Storage Hub photos). */
+    @Bean
+    public S3Presigner r2Presigner() {
+        return S3Presigner.builder()
                 .endpointOverride(URI.create("https://" + accountId + ".r2.cloudflarestorage.com"))
                 .region(Region.of("auto"))
                 .credentialsProvider(StaticCredentialsProvider.create(

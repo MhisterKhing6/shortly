@@ -43,6 +43,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `JIMI_APP_KEY`, `JIMI_APP_SECRET`, `JIMI_USER_ID`, `JIMI_USER_PASSWORD_MD5`: Jimi/TrackSolid GPS API credentials (`JIMI_BASE_URL` has a default)
 - `MAILTRAP_API_TOKEN`: Mailtrap Sending API token (`MAILTRAP_API_URL`, `MAILTRAP_FROM_NAME` have defaults)
 - `MAIL_FROM`: sender email address for outbound mail (default `no-reply@shortly.com`)
+- `R2_STORAGE_BUCKET`: private R2 bucket for Storage Hub item photos (default `mnm-storage-private`; must not be public)
 - `FIREBASE_SERVICE_ACCOUNT_JSON` (optional): service-account key of the client's Firebase project (the JSON, base64 of it, or a file path). Unset = no push; riders get SMS instead
 
 ### Server configuration
@@ -84,6 +85,8 @@ Parcel and delivery management system for a courier service. Standard Spring Boo
 | `TrackingController` | `/api-tracking` | Public tracking endpoint (`/api-tracking/*/track`) + role-gated status/assignment updates |
 | `CompanyController` | `/api-company` | Public (`register`, `verify-email`, `resend-verification`) |
 | `ModuleAccessController` | `/api-admin` (`/users/{id}/modules`, `/companies/{id}/products`, `/modules/migrate`) | ADMIN (own company), SUPERADMIN for products/migrate |
+| `StorageController` | `/api-storage` | Storage roles (see Storage Hub) |
+| `StoragePublicController` | `/api-storage/public/receipts/{token}` | Public, rate-limited per IP |
 
 ### Key cross-cutting patterns
 
@@ -127,6 +130,8 @@ String officeId = (user.getOfficeIds() != null && !user.getOfficeIds().isEmpty()
 
 **Module access**: `Company.products` (what the company bought: PARCEL, HR, CONTACT_CENTRE, STORAGE) and `User.modules` (what a person may open; null = their role's module, never stored for ADMIN). Rules are the pure `utils/ModuleAccess` (unit-tested): `need(path)` maps a path to a module, `effective(...)` works out what a person has. `config/ModuleAccessInterceptor` 403s requests outside them (JSON `{message, data:null}`); `/api-*/people/me` only needs the company to have HR, and admin pages for users/modules stay open. A company with `products == null` is legacy and keeps today's behaviour (login returns no `products`/`modules`, Storage is denied). Products are cached 30 s (`CompanyProductsCache`). Run `POST /api-admin/modules/migrate` once after deploying.
 
+**Storage Hub (STORAGE_HUB_BACKEND_SPEC / SRS v0.1)**: `controller/storage`, `service/storagehub`, `model/storage` (collections `storage_*`). Rules are the pure `StorageRules` (unit-tested), the backend copy of the frontend's `storageRules.ts`; change both together. Storage roles (INTAKE, STOREKEEPER, RELEASE, SUPERVISOR, ADMIN, AUDITOR) come from `storage_staff`, else defaults in `StorageAccess` (company ADMIN = storage ADMIN everywhere; MANAGER = all but ADMIN/AUDITOR at facilities linked to their office). Item photos go to a **private** R2 bucket (`r2.storage-bucket`) with EXIF/GPS stripped (`ImageMetadataStripper`) and are served as 5-minute presigned links (`R2Config.r2Presigner`). Releases claim each item with a conditional update inside a transaction; release codes are BCrypt-hashed in `storage_otps`. Booking creation is idempotent on `companyId + idempotencyKey`. Events (`storage_events`) and `storage_audit` are append-only. The public receipt (`rc_` token) returns only the allowed fields and expires 90 days after the booking closes. Reminder/overdue SMS run hourly from `StorageJobs` (`shortly.storage.reminder-cron`).
+
 **Phone GPS**: rider location and track (`RiderTrackingService`) return the newer of the tracker and phone positions (`source: TRACKER|PHONE`), and fill tracker gaps longer than 5 minutes with phone points. Riders without a tracker get their phone position instead of a 422.
 
 **Jimi GPS calls** go through `JimiTokenService` first (caches/refreshes an OAuth token in the `jimi_access_tokens` collection, singleton doc id `"jimi-token"`) before `JimiApiService` signs (MD5) and sends the actual location/track request — never call the Jimi REST API without going through the token service.
@@ -134,7 +139,7 @@ String officeId = (user.getOfficeIds() != null && !user.getOfficeIds().isEmpty()
 ### Authentication & Security
 
 - Phone number is the username for authentication
-- JWT required for all endpoints except `/api-user/**`, `/api-company/register`, `/api-company/verify-email`, `/api-company/resend-verification`, `/health/**`, `/swagger-ui/**`, `/v3/api-docs/**`, `/api-tracking/*/track`
+- JWT required for all endpoints except `/api-user/**`, `GET /api-storage/public/**`, `/api-company/register`, `/api-company/verify-email`, `/api-company/resend-verification`, `/health/**`, `/swagger-ui/**`, `/v3/api-docs/**`, `/api-tracking/*/track`
 - Stateless sessions (no server-side session storage)
 
 ## Database
@@ -150,6 +155,7 @@ String officeId = (user.getOfficeIds() != null && !user.getOfficeIds().isEmpty()
 - `companies`, `email_verification_tokens` (company registration flow — distinct from `verification_tokens`, see above)
 - Fleet: `fleet_settings`, `fleet_vehicles`, `fleet_vehicle_events`, `fleet_documents`, `fleet_transfers`, `fleet_disposals`, `fleet_inspections`, `fleet_checkouts`, `fleet_defects`, `fleet_work_orders`, `fleet_incidents`, `fleet_fuel`, `fleet_observations`
 - People & HR: `people_settings`, `people_employees`, `people_documents`, `people_salary_changes`, `people_timeline`, `people_training`, `people_training_sessions`, `people_probations`, `people_attendance`, `people_attendance_reports`, `people_leave`, `people_reviews`, `people_kpi_plans`, `people_recognitions`, `people_cases`, `people_movements`, `people_exits`, `people_critical_roles`, `people_retaliation_watch`, `people_pay_adjustments`, `people_payroll_months`, `people_disposals`, `people_alerts`
+- Storage Hub: `storage_facilities`, `storage_locations`, `storage_customers`, `storage_bookings`, `storage_items`, `storage_photos`, `storage_events`, `storage_authorisations`, `storage_otps`, `storage_payments`, `storage_receipts`, `storage_incidents`, `storage_overrides`, `storage_counts`, `storage_staff`, `storage_audit`, `storage_job_runs`
 - Rider app: `rider_locations` (phone GPS, `_id` = `riderId_at`, 90-day TTL), `rider_devices` (FCM tokens, `_id` = token)
 
 ### Indexes

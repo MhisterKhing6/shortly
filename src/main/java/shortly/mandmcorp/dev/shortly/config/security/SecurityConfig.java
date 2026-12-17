@@ -38,6 +38,7 @@ public class SecurityConfig {
                 .requestMatchers("/health/**", "/error").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 .requestMatchers("/api-tracking/*/track").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api-storage/public/**").permitAll()
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

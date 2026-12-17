@@ -111,6 +111,36 @@ public class IndexInitializer implements ApplicationRunner {
         ensure("people_movements", compound("employee_status_idx", "employeeId", "status"));
         ensure("people_exits", compound("employee_status_idx", "employeeId", "status"));
         ensure("people_pay_adjustments", compound("employee_month_idx", "employeeId", "month"));
+        // Storage Hub: every query is scoped by company; refs and tokens are unique.
+        ensure("storage_facilities", compound("company_code_unique", "companyId", "code").unique());
+        ensure("storage_locations", compound("facility_code_unique", "facilityId", "code").unique());
+        ensure("storage_locations", new Index().on("qrToken", Sort.Direction.ASC).unique().sparse().named("qr_unique"));
+        ensure("storage_customers", compound("company_phone_idx", "companyId", "phone"));
+        ensure("storage_bookings", compound("company_key_unique", "companyId", "idempotencyKey").unique().sparse());
+        ensure("storage_bookings", compound("company_ref_unique", "companyId", "ref").unique());
+        ensure("storage_bookings", new Index().on("receiptToken", Sort.Direction.ASC).unique().named("receipt_unique"));
+        ensure("storage_bookings", compound("company_facility_status_idx", "companyId", "facilityId", "status", "createdAt"));
+        ensure("storage_bookings", compound("customer_idx", "companyId", "customerId"));
+        ensure("storage_items", compound("company_ref_unique", "companyId", "ref").unique());
+        ensure("storage_items", new Index().on("qrToken", Sort.Direction.ASC).unique().named("qr_unique"));
+        ensure("storage_items", new Index().on("bookingId", Sort.Direction.ASC).named("booking_idx"));
+        ensure("storage_items", compound("facility_status_idx", "facilityId", "status"));
+        ensure("storage_items", compound("location_status_idx", "locationId", "status"));
+        ensure("storage_events", compound("item_at_idx", "itemId", "at"));
+        ensure("storage_events", compound("company_facility_at_idx", "companyId", "facilityId", "at"));
+        ensure("storage_events", new Index().on("bookingId", Sort.Direction.ASC).named("booking_idx"));
+        ensure("storage_payments", new Index().on("bookingId", Sort.Direction.ASC).named("booking_idx"));
+        ensure("storage_authorisations", new Index().on("bookingId", Sort.Direction.ASC).named("booking_idx"));
+        ensure("storage_receipts", new Index().on("bookingId", Sort.Direction.ASC).named("booking_idx"));
+        ensure("storage_incidents", compound("company_facility_status_idx", "companyId", "facilityId", "status"));
+        ensure("storage_incidents", compound("company_ref_unique", "companyId", "ref").unique());
+        ensure("storage_overrides", compound("company_facility_status_idx", "companyId", "facilityId", "status"));
+        ensure("storage_counts", compound("facility_status_idx", "facilityId", "status"));
+        ensure("storage_staff", compound("company_user_unique", "companyId", "userId").unique());
+        ensure("storage_audit", compound("company_at_idx", "companyId", "at"));
+        ensure("storage_photos", compound("company_item_idx", "companyId", "itemId"));
+        ensure("storage_job_runs", new Index().on("at", Sort.Direction.ASC).expire(Duration.ofDays(30)).named("ttl_30d"));
+
     }
 
     private static Index compound(String name, String... fields) {
