@@ -56,6 +56,7 @@ import shortly.mandmcorp.dev.shortly.service.email.EmailServiceInterface;
 import shortly.mandmcorp.dev.shortly.service.notification.NotificationInterface;
 import shortly.mandmcorp.dev.shortly.service.notification.NotificationRequestTemplate;
 import shortly.mandmcorp.dev.shortly.service.user.UserServiceInterface;
+import shortly.mandmcorp.dev.shortly.utils.ModuleAccess;
 import shortly.mandmcorp.dev.shortly.utils.NotificationUtil;
 import shortly.mandmcorp.dev.shortly.utils.OtpUtil;
 import shortly.mandmcorp.dev.shortly.utils.PhoneNumberUtils;
@@ -141,14 +142,18 @@ public class UserService implements UserServiceInterface {
             throw new EntityAlreadyExist("A user with this email already exists");
         }
 
+        List<String> modules = modulesForNewUser(userRequestDetails, loggedInUser.getCompanyId());
+
         String password = OtpUtil.generateUserPassword();
         userRequestDetails.setPassword(password);
         User newUser = userMapper.toEntity(userRequestDetails);
         // Scope the new user to the creating admin's company.
         newUser.setCompanyId(loggedInUser.getCompanyId());
+        newUser.setModules(modules);
 
         List<String> officeNames = new ArrayList<>();
-        if (userRequestDetails.getRole() != UserRole.VENDOR) {
+        // Vendors and storage-only staff have no station.
+        if (userRequestDetails.getRole() != UserRole.VENDOR && userRequestDetails.getRole() != UserRole.STORAGE) {
             List<String> officeIds = userRequestDetails.getOfficeIds();
             if (officeIds == null || officeIds.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -208,7 +213,29 @@ public class UserService implements UserServiceInterface {
                     .orElse(null);
         }
 
-        return userMapper.toUserRegistrationResponse(newUser, companyName, officeNames);
+        UserRegistrationResponse response = userMapper.toUserRegistrationResponse(newUser, companyName, officeNames);
+        response.setModules(newUser.getModules());
+        return response;
+    }
+
+    /**
+     * Modules for a new user (MODULE_ACCESS_BACKEND_SPEC 3): none stored for admins; otherwise the list sent,
+     * which must only hold company modules (400), or the role's own module by default.
+     */
+    private List<String> modulesForNewUser(UserRegistrationRequest req, String companyId) {
+        if (req.getRole() == UserRole.ADMIN || req.getRole() == UserRole.SUPERADMIN) return null;
+        List<String> products = companyId == null ? null
+                : companyRepository.findById(companyId).map(Company::getProducts).orElse(null);
+        if (req.getModules() != null) {
+            String problem = ModuleAccess.problem(req.getModules(), products);
+            if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
+            return ModuleAccess.normalise(req.getModules());
+        }
+        String own = ModuleAccess.roleModule(req.getRole()).name();
+        if (products != null && !ModuleAccess.products(products).contains(ModuleAccess.parseOne(own))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Your company doesn't have that module.");
+        }
+        return List.of(own);
     }
     
 
@@ -238,8 +265,14 @@ public class UserService implements UserServiceInterface {
                 .orElseThrow(()-> new EntityNotFound("office not found"));
         }
 
+        // Storage-only staff are blocked at once when deactivated on the Storage Hub's Staff page.
+        if (userEntity.getRole() == UserRole.STORAGE && userEntity.getStatus() != null && userEntity.getStatus() != UserStatusEnum.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account has been deactivated. Ask your administrator.");
+        }
+
         // If the user belongs to a company, the company must be enabled (email verified) to log in.
         String companyName = null;
+        List<String> companyProducts = null;
         log.info("Login company-check: user={} companyId={}", userEntity.getPhoneNumber(), userEntity.getCompanyId());
         if (userEntity.getCompanyId() != null) {
             Company company = companyRepository.findById(userEntity.getCompanyId())
@@ -252,9 +285,16 @@ public class UserService implements UserServiceInterface {
                     "Your company is not yet activated. Please verify your company email before logging in.");
             }
             companyName = company.getCompanyName();
+            companyProducts = company.getProducts();
         }
 
-        return userMapper.toUserLoginResponse(userEntity, token, office, companyName);
+        UserLoginResponse response = userMapper.toUserLoginResponse(userEntity, token, office, companyName);
+        // Module access: sent only once the company has a products list, so older companies keep today's behaviour.
+        if (companyProducts != null) {
+            response.setProducts(ModuleAccess.names(ModuleAccess.products(companyProducts)));
+            response.setModules(ModuleAccess.names(ModuleAccess.effective(userEntity.getRole(), userEntity.getModules(), companyProducts)));
+        }
+        return response;
     }
 
     /**

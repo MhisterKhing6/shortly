@@ -64,6 +64,12 @@ public class User implements UserDetails {
 
     private String deviceImei;
 
+    /**
+     * Modules this person was given (AppModule names), set by the company admin. Null = not set yet:
+     * the person gets their role's own module. Never stored for ADMIN, who gets every company product.
+     */
+    private List<String> modules;
+
     @CreatedDate
     private Long createdAt;
 

@@ -57,4 +57,10 @@ public class Company {
 
     /** Site hostnames that belong to this company (e.g. mandmservicescorp.org), for public forms. */
     private java.util.List<String> domains;
+
+    /**
+     * Modules the company has (AppModule names). Null for companies created before module access
+     * shipped: they keep today's behaviour until POST /api-admin/modules/migrate sets it.
+     */
+    private java.util.List<String> products;
 }

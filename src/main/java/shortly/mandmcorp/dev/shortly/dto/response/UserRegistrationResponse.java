@@ -18,4 +18,6 @@ public class UserRegistrationResponse {
     private DepartmentRole departmentRole;
     private String companyName;
     private List<String> officeNames;
+    /** The modules given to the new user (null for admins, who get every company module). */
+    private List<String> modules;
 }

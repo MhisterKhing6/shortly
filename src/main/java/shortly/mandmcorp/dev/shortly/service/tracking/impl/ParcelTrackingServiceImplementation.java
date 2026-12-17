@@ -55,7 +55,7 @@ public class ParcelTrackingServiceImplementation implements ParcelTrackingServic
         }
 
         return switch (role) {
-            case CUSTOMER, VENDOR -> mapToCustomerResponse(parcel);
+            case CUSTOMER, VENDOR, STORAGE -> mapToCustomerResponse(parcel);
             case RIDER -> mapToRiderResponse(parcel);
             case FRONTDESK -> mapToFrontdeskResponse(parcel);
             case SUPERADMIN, ADMIN, MANAGER, CALLCENTER -> mapToAdminResponse(parcel);

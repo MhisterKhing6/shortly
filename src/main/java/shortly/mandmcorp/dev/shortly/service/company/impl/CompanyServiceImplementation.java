@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import shortly.mandmcorp.dev.shortly.dto.request.CompanyRegistrationRequest;
 import shortly.mandmcorp.dev.shortly.dto.response.CompanyRegistrationResponse;
 import shortly.mandmcorp.dev.shortly.dto.response.EmailVerificationResponse;
+import shortly.mandmcorp.dev.shortly.enums.AppModule;
 import shortly.mandmcorp.dev.shortly.enums.DepartmentRole;
 import shortly.mandmcorp.dev.shortly.enums.UserRole;
 import shortly.mandmcorp.dev.shortly.enums.UserStatusEnum;
@@ -26,6 +27,7 @@ import shortly.mandmcorp.dev.shortly.repository.EmailVerificationTokenRepository
 import shortly.mandmcorp.dev.shortly.repository.UserRepository;
 import shortly.mandmcorp.dev.shortly.service.company.CompanyServiceInterface;
 import shortly.mandmcorp.dev.shortly.service.email.EmailServiceInterface;
+import shortly.mandmcorp.dev.shortly.utils.ModuleAccess;
 import shortly.mandmcorp.dev.shortly.utils.PhoneNumberUtils;
 
 @Service
@@ -77,8 +79,11 @@ public class CompanyServiceImplementation implements CompanyServiceInterface {
             throw new EntityAlreadyExist("A user with this email already exists");
         }
 
+        java.util.List<String> products = signupProducts(request.getProducts());
+
         // Create the company in a disabled/unverified state.
         Company company = new Company();
+        company.setProducts(products);
         company.setCompanyName(request.getCompanyName());
         company.setDisplayName(request.getCompanyName());
         company.setPlan(request.getPlan() == null || request.getPlan().isBlank() ? null : request.getPlan().trim().toUpperCase());
@@ -122,6 +127,21 @@ public class CompanyServiceImplementation implements CompanyServiceInterface {
                 .message("Company registered. A verification email has been sent to " + savedCompany.getEmail()
                         + ". Verify your email to activate the company and create your admin account.")
                 .build();
+    }
+
+    /**
+     * Sign-up modules: ["PARCEL"] by default, ["STORAGE"] from the Storage Hub sign-up page. HR and the
+     * contact centre are added later by the super admin.
+     */
+    static java.util.List<String> signupProducts(java.util.List<String> requested) {
+        if (requested == null || requested.isEmpty()) return java.util.List.of(AppModule.PARCEL.name());
+        for (String r : requested) {
+            AppModule m = ModuleAccess.parseOne(r);
+            if (m != AppModule.PARCEL && m != AppModule.STORAGE) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sign up for parcels or the Storage Hub; other modules are added later.");
+            }
+        }
+        return ModuleAccess.normalise(requested);
     }
 
     @Override

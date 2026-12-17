@@ -29,6 +29,9 @@ public class UserRegistrationRequest {
 
     private List<String> officeIds;
 
+    /** Modules to give the user (AppModule names). Omitted = ["PARCEL"] (["STORAGE"] for the STORAGE role). */
+    private List<String> modules;
+
     /** Single office (newer clients). Used when officeIds is empty. */
     private String officeId;
 

@@ -28,4 +28,7 @@ public class CompanyRegistrationRequest {
 
     /** Optional plan chosen at signup: STARTER, GROWTH or ENTERPRISE. Stored as sent. */
     private String plan;
+
+    /** Modules signed up for: ["PARCEL"] (default) or ["STORAGE"] from the Storage Hub sign-up page. */
+    private java.util.List<String> products;
 }

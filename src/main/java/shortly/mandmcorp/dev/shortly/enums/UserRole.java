@@ -8,6 +8,8 @@ public enum UserRole {
     MANAGER,
     CALLCENTER,
     VENDOR,
-    CUSTOMER
+    CUSTOMER,
+    /** Staff of a storage-only organisation who are not its admin: can only open the Storage Hub. */
+    STORAGE
 
 }
