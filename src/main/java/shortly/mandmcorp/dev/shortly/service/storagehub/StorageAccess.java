@@ -22,9 +22,10 @@ import shortly.mandmcorp.dev.shortly.service.storagehub.StorageRules.Action;
 import shortly.mandmcorp.dev.shortly.utils.CurrentUser;
 
 /**
- * Who is calling the Storage Hub (section 2.3): their storage roles and facilities. Roles come from the
- * storage_staff record; without one, a company ADMIN is a storage ADMIN and a MANAGER is supervisor, intake,
- * storekeeper and release at the facilities linked to their station, until an admin changes them.
+ * Who is calling the Storage Hub (section 2.3): their storage roles and facilities. A company ADMIN is always a
+ * storage ADMIN at every facility. Everyone else's roles come from the storage_staff record; without one, a
+ * MANAGER is supervisor, intake, storekeeper and release at the facilities linked to their station, until an
+ * admin changes them.
  */
 @Component
 public class StorageAccess {
@@ -55,14 +56,17 @@ public class StorageAccess {
         Set<StorageRole> roles = EnumSet.noneOf(StorageRole.class);
         Set<String> facilities = new HashSet<>();
         boolean every;
-        if (staff != null) {
+        if (isCompanyAdmin(u)) {
+            // Company admins always run the Storage Hub: storage ADMIN at every facility, whatever their
+            // Staff entry says (an old or wrongly edited entry must never lock the company out of setup).
+            roles.add(StorageRole.ADMIN);
+            if (staff != null && staff.getRoles() != null) roles.addAll(staff.getRoles());
+            every = true;
+        } else if (staff != null) {
             if (!staff.isActive()) throw forbidden("Your Storage Hub access has been switched off. Ask your administrator.");
             if (staff.getRoles() != null) roles.addAll(staff.getRoles());
             if (staff.getFacilityIds() != null) facilities.addAll(staff.getFacilityIds());
             every = roles.contains(StorageRole.ADMIN) || facilities.isEmpty();
-        } else if (u.getRole() == UserRole.ADMIN || u.getRole() == UserRole.SUPERADMIN) {
-            roles.add(StorageRole.ADMIN);
-            every = true;
         } else if (u.getRole() == UserRole.MANAGER) {
             roles.addAll(EnumSet.of(StorageRole.SUPERVISOR, StorageRole.INTAKE, StorageRole.STOREKEEPER, StorageRole.RELEASE));
             facilities.addAll(facilitiesOfStations(u.getCompanyId(), u.getOfficeIds()));
@@ -106,6 +110,11 @@ public class StorageAccess {
         List<String> f = facilityFilter(c, requestedFacilityId);
         if (f != null) cr = cr.and("facilityId").in(f);
         return cr;
+    }
+
+    /** A company admin (or the platform owner): always a storage ADMIN at every facility. */
+    public static boolean isCompanyAdmin(User u) {
+        return u != null && (u.getRole() == UserRole.ADMIN || u.getRole() == UserRole.SUPERADMIN);
     }
 
     public StorageStaff staffOf(String companyId, String userId) {

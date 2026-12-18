@@ -49,9 +49,12 @@ public class StorageSetupService {
     private final StorageAccess access;
     private final PasswordEncoder passwordEncoder;
     private final CompanyProductsCache productsCache;
+    private final StorageAdminGrant adminGrant;
 
-    public StorageSetupService(StorageCore core, StorageAccess access, PasswordEncoder passwordEncoder, CompanyProductsCache productsCache) {
+    public StorageSetupService(StorageCore core, StorageAccess access, PasswordEncoder passwordEncoder, CompanyProductsCache productsCache,
+                               StorageAdminGrant adminGrant) {
         this.core = core;
+        this.adminGrant = adminGrant;
         this.access = access;
         this.passwordEncoder = passwordEncoder;
         this.productsCache = productsCache;
@@ -288,6 +291,7 @@ public class StorageSetupService {
     /** Staff with storage roles. Company admins and managers get their default roles written down the first time. */
     public List<StorageStaff> staff() {
         Caller c = access.require(Action.STAFF);
+        adminGrant.repair(c.companyId());
         for (UserRole r : List.of(UserRole.ADMIN, UserRole.MANAGER)) {
             for (User u : core.mongo().find(new Query(Criteria.where("companyId").is(c.companyId()).and("role").is(r.name())), User.class)) {
                 if (access.staffOf(c.companyId(), u.getUserId()) != null) continue;
@@ -346,6 +350,10 @@ public class StorageSetupService {
         checkStaff(c, body, false);
         boolean active = body.active() == null ? s.isActive() : body.active();
         List<StorageRole> roles = new ArrayList<>(EnumSet.copyOf(body.roles()));
+        User person = core.mongo().findById(s.getUserId(), User.class);
+        if (StorageAccess.isCompanyAdmin(person) && (!roles.contains(StorageRole.ADMIN) || !active)) {
+            throw StorageCore.conflict(s.getName() + " is a company admin and always keeps the storage Admin role.");
+        }
         if (Objects.equals(s.getUserId(), c.id()) && s.getRoles().contains(StorageRole.ADMIN) && (!roles.contains(StorageRole.ADMIN) || !active)) {
             throw StorageCore.conflict("You can't remove your own admin role.");
         }
@@ -400,6 +408,10 @@ public class StorageSetupService {
 
     private StorageStaff insertStaff(Caller c, User u, List<StorageRole> roles, List<String> facilities, StaffSource source) {
         long now = System.currentTimeMillis();
+        if (StorageAccess.isCompanyAdmin(u) && !roles.contains(StorageRole.ADMIN)) {
+            roles = new ArrayList<>(roles);
+            roles.add(StorageRole.ADMIN);
+        }
         return core.mongo().insert(StorageStaff.builder()
                 .companyId(c.companyId()).userId(u.getUserId()).name(u.getName()).phone(u.getPhoneNumber()).email(u.getEmail())
                 .roles(new ArrayList<>(EnumSet.copyOf(roles))).facilityIds(new ArrayList<>(facilities)).active(true).source(source)

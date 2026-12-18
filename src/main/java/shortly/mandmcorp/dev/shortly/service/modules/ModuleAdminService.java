@@ -25,6 +25,7 @@ import shortly.mandmcorp.dev.shortly.model.UserAction;
 import shortly.mandmcorp.dev.shortly.repository.CompanyRepository;
 import shortly.mandmcorp.dev.shortly.repository.UserActionRepository;
 import shortly.mandmcorp.dev.shortly.repository.UserRepository;
+import shortly.mandmcorp.dev.shortly.service.storagehub.StorageAdminGrant;
 import shortly.mandmcorp.dev.shortly.utils.CurrentUser;
 import shortly.mandmcorp.dev.shortly.utils.ModuleAccess;
 
@@ -41,9 +42,12 @@ public class ModuleAdminService {
     private final UserActionRepository userActionRepository;
     private final MongoTemplate mongo;
     private final CompanyProductsCache productsCache;
+    private final StorageAdminGrant storageAdmins;
 
     public ModuleAdminService(UserRepository userRepository, CompanyRepository companyRepository,
-                              UserActionRepository userActionRepository, MongoTemplate mongo, CompanyProductsCache productsCache) {
+                              UserActionRepository userActionRepository, MongoTemplate mongo, CompanyProductsCache productsCache,
+                              StorageAdminGrant storageAdmins) {
+        this.storageAdmins = storageAdmins;
         this.userRepository = userRepository;
         this.companyRepository = companyRepository;
         this.userActionRepository = userActionRepository;
@@ -120,6 +124,8 @@ public class ModuleAdminService {
                         new Update().set("modules", ModuleAccess.names(has)), User.class);
             }
         }
+        // Company admins are storage ADMIN at every facility; fix any old Staff entry that says otherwise.
+        if (after.contains(AppModule.STORAGE.name())) storageAdmins.repair(companyId);
         audit(caller, "CHANGE_PRODUCTS", "Changed modules of company " + c.getCompanyName() + " (" + c.getId() + "): "
                 + ModuleAccess.names(before) + " -> " + after);
         return view(c);
@@ -165,10 +171,19 @@ public class ModuleAdminService {
             companies++;
             log.info("Module access migration: company {} gets {}", c.getId(), productNames);
         }
-        audit(caller, "MIGRATE_MODULES", "Module access migration: " + companies + " companies, " + users + " users");
+        // Every company with Storage (also ones migrated before): company admins get storage ADMIN back on their Staff entry.
+        long storageAdminsFixed = 0;
+        for (Company c : companyRepository.findAll()) {
+            if (c.getProducts() != null && c.getProducts().contains(AppModule.STORAGE.name())) {
+                storageAdminsFixed += storageAdmins.repair(c.getId());
+            }
+        }
+        audit(caller, "MIGRATE_MODULES", "Module access migration: " + companies + " companies, " + users + " users, "
+                + storageAdminsFixed + " storage admin entries fixed");
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("companies", companies);
         out.put("users", users);
+        out.put("storageAdminsFixed", storageAdminsFixed);
         return out;
     }
 
