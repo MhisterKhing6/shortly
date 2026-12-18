@@ -41,21 +41,19 @@ public class CcParcelSync {
         this.products = products;
     }
 
+    /*
+     * Spring can't see the entity type of a Mongo AfterSaveEvent (it isn't kept at runtime), so these
+     * listeners get every save of every collection. Take the event untyped and check the entity here;
+     * a typed parameter made every other save (users, audit lines on login, ...) fail with a ClassCastException.
+     */
     @EventListener
-    public void onParcelSaved(AfterSaveEvent<Parcel> e) {
+    public void onSaved(AfterSaveEvent<?> e) {
+        Object source = e.getSource();
         try {
-            sync(e.getSource());
+            if (source instanceof Parcel p) sync(p);
+            else if (source instanceof DeliveryAssignments a) failedDeliveries(a);
         } catch (RuntimeException ex) {
-            log.warn("Contact centre sync for parcel {} failed: {}", e.getSource().getParcelId(), ex.getMessage());
-        }
-    }
-
-    @EventListener
-    public void onAssignmentSaved(AfterSaveEvent<DeliveryAssignments> e) {
-        try {
-            failedDeliveries(e.getSource());
-        } catch (RuntimeException ex) {
-            log.warn("Contact centre sync for assignment {} failed: {}", e.getSource().getAssignmentId(), ex.getMessage());
+            log.warn("Contact centre sync after saving {} failed: {}", source.getClass().getSimpleName(), ex.getMessage());
         }
     }
 
