@@ -45,6 +45,8 @@ import shortly.mandmcorp.dev.shortly.model.ParcelInfo;
 import shortly.mandmcorp.dev.shortly.model.Reconcilations;
 import shortly.mandmcorp.dev.shortly.model.RiderInfo;
 import shortly.mandmcorp.dev.shortly.model.RoutePlan;
+import shortly.mandmcorp.dev.shortly.utils.PickupRules;
+import shortly.mandmcorp.dev.shortly.enums.ParcelTypes;
 import shortly.mandmcorp.dev.shortly.model.User;
 import shortly.mandmcorp.dev.shortly.repository.DeliveryAssignmentsRepository;
 import shortly.mandmcorp.dev.shortly.repository.DriverAssignmentRepository;
@@ -468,6 +470,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         assignment.setAmount(assignment.getDeliveryCost() + assignment.getInboundCost());
         if (assignment.getRoutePlan() != null && assignment.getRoutePlan().getStopOrder() != null) {
             assignment.getRoutePlan().getStopOrder().remove(parcelId);
+            assignment.getRoutePlan().getStopOrder().remove(PickupRules.pickupStop(parcelId));
         }
         if (assignment.getRemovedParcels() == null) assignment.setRemovedParcels(new ArrayList<>());
         assignment.getRemovedParcels().add(new DeliveryAssignments.RemovedParcel(parcelId, reason, System.currentTimeMillis()));
@@ -614,7 +617,9 @@ public class RiderServiceImplementation implements RiderServiceInterface {
             log.warn("Ignoring route plan: unknown method {}", plan.getMethod());
             return null;
         }
-        if (plan.getStopOrder() == null || !request.getParcelIds().containsAll(plan.getStopOrder())) {
+        // A pickup request that hasn't been collected has two stops: pickup:<parcelId>, then <parcelId>.
+        if (plan.getStopOrder() == null || !plan.getStopOrder().stream()
+                .allMatch(stop -> request.getParcelIds().contains(PickupRules.parcelIdOfStop(stop)))) {
             log.warn("Ignoring route plan: stopOrder has ids not in parcelIds");
             return null;
         }
@@ -624,10 +629,70 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         }
         java.util.Set<String> assignedIds = new java.util.HashSet<>();
         assigned.forEach(p -> assignedIds.add(p.getParcelId()));
-        plan.setStopOrder(new ArrayList<>(plan.getStopOrder().stream().filter(assignedIds::contains).toList()));
+        plan.setStopOrder(new ArrayList<>(plan.getStopOrder().stream()
+            .filter(stop -> assignedIds.contains(PickupRules.parcelIdOfStop(stop))).toList()));
         if (plan.getPlannedAt() == null) plan.setPlannedAt(System.currentTimeMillis());
         plan.setStale(false);
         return plan;
+    }
+
+    /**
+     * A pickup request collected from the sender (PICKUP_REQUESTS_BACKEND 2): the parcel and its line on the
+     * assignment get pickedUp=true, and the assignment stays open until the parcel is delivered or returned.
+     * Other parcels are left alone (for them pickedUp means collected at the counter).
+     */
+    private void markCollected(DeliveryAssignments assignment, Parcel parcel) {
+        if (!PickupRules.isPickupRequest(parcel)) return;
+        ParcelInfo line = assignment.getParcels() == null ? null : assignment.getParcels().stream()
+            .filter(pi -> parcel.getParcelId().equals(pi.getParcelId())).findFirst().orElse(null);
+        if (line == null) throw new EntityNotFound("Parcel not found in assignment");
+        if (line.isDelivered() || line.isReturned()) throw conflict(parcel.getParcelId() + " is already " + (line.isDelivered() ? "delivered" : "returned"));
+        line.setPickedUp(true);
+        line.setTypeofParcel(parcel.getTypeofParcel());
+        if (!parcel.isPickedUp()) {
+            mongoTemplate.updateFirst(new Query(Criteria.where("_id").is(parcel.getParcelId())),
+                new Update().set("pickedUp", true).set("updatedAt", System.currentTimeMillis()), Parcel.class);
+            parcel.setPickedUp(true);
+        }
+    }
+
+    /**
+     * Fills the pickup fields of open pickup-request lines from the parcel itself (PICKUP_REQUESTS_BACKEND 1),
+     * so lines saved before a field existed or before the pin was edited still send the rider to the right place.
+     * Read-only: nothing is saved.
+     */
+    private void fillPickupFields(List<DeliveryAssignments> assignments) {
+        List<String> ids = new ArrayList<>();
+        for (DeliveryAssignments a : assignments) {
+            if (a.getParcels() == null) continue;
+            for (ParcelInfo pi : a.getParcels()) {
+                if (pi.getParcelId() != null && !pi.isDelivered() && !pi.isReturned()) ids.add(pi.getParcelId());
+            }
+        }
+        if (ids.isEmpty()) return;
+        Map<String, Parcel> pickups = new java.util.HashMap<>();
+        for (Parcel p : mongoTemplate.find(new Query(Criteria.where("_id").in(ids).and("typeofParcel").is(ParcelTypes.PICKUP.name())), Parcel.class)) {
+            pickups.put(p.getParcelId(), p);
+        }
+        if (pickups.isEmpty()) return;
+        for (DeliveryAssignments a : assignments) {
+            if (a.getParcels() == null) continue;
+            for (ParcelInfo pi : a.getParcels()) {
+                Parcel p = pickups.get(pi.getParcelId());
+                if (p == null || pi.isDelivered() || pi.isReturned()) continue;
+                pi.setTypeofParcel(ParcelTypes.PICKUP);
+                pi.setPickedUp(pi.isPickedUp() || p.isPickedUp());
+                pi.setPickupAddress(p.getPickupAddress());
+                pi.setPickupLatitude(p.getPickupLatitude());
+                pi.setPickupLongitude(p.getPickupLongitude());
+                pi.setPickupLocationName(p.getPickupLocationName());
+                pi.setPickupPlaceId(p.getPickupPlaceId());
+                pi.setPickupLocationSource(p.getPickupLocationSource());
+                pi.setPickupContactName(p.getPickupContactName());
+                pi.setPickupContactPhoneNumber(p.getPickupContactPhoneNumber());
+                pi.setPickupInstructions(p.getPickupInstructions());
+            }
+        }
     }
 
     /**
@@ -668,6 +733,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
             ? deliveryAssignmentsRepository.findByRiderInfoRiderIdAndStatusNot(rider.getUserId(), DeliveryStatus.DELIVERED)
             : deliveryAssignmentsRepository.findByRiderInfoRiderId(rider.getUserId());
 
+        fillPickupFields(assignments);
         return assignments;
     }
 
@@ -710,6 +776,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
                 assignment.setStatus(DeliveryStatus.PICKED_UP);
                 assignment.setAcceptedAt(System.currentTimeMillis());
             }
+            markCollected(assignment, parcelEntity);
         }
 
         if(statusRequest.getStatus() == DeliveryStatus.DELIVERED) {
@@ -853,6 +920,9 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         }
 
         assignment.setStatus(statusRequest.getStatus());
+        if (statusRequest.getStatus() == DeliveryStatus.PICKED_UP && statusRequest.getParcelId() != null) {
+            parcelRepository.findById(statusRequest.getParcelId()).ifPresent(p -> markCollected(assignment, p));
+        }
         if(statusRequest.getStatus() == DeliveryStatus.DELIVERED) {
             assignment.setCompletedAt(System.currentTimeMillis());
 
@@ -1718,6 +1788,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
         assignment.getParcels().removeIf(parcelInfo -> parcelInfo.getParcelId().equals(parcelId));
         if (assignment.getRoutePlan() != null && assignment.getRoutePlan().getStopOrder() != null) {
             assignment.getRoutePlan().getStopOrder().remove(parcelId);
+            assignment.getRoutePlan().getStopOrder().remove(PickupRules.pickupStop(parcelId));
         }
         if (assignment.getRemovedParcels() == null) assignment.setRemovedParcels(new ArrayList<>());
         assignment.getRemovedParcels().add(new DeliveryAssignments.RemovedParcel(parcelId, "Removed by " + frontDesk.getName(), System.currentTimeMillis()));
