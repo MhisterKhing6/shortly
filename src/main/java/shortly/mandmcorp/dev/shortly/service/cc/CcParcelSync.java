@@ -18,6 +18,7 @@ import shortly.mandmcorp.dev.shortly.model.cc.CcEnums.TaskStatus;
 import shortly.mandmcorp.dev.shortly.model.cc.CcTask;
 import shortly.mandmcorp.dev.shortly.service.modules.CompanyProductsCache;
 import shortly.mandmcorp.dev.shortly.utils.ModuleAccess;
+import shortly.mandmcorp.dev.shortly.utils.PickupRules;
 
 /**
  * Keeps the queue in step with parcels (spec 5): creates PRE_DELIVERY, ADDRESS_FIX and FAILED_DELIVERY work
@@ -65,7 +66,7 @@ public class CcParcelSync {
         if (p == null || p.getParcelId() == null || !enabled(p.getCompanyId())) return;
         String company = p.getCompanyId();
         long now = System.currentTimeMillis();
-        boolean finished = p.isDelivered() || p.isPickedUp() || p.getParcelStatus() == ParcelStatus.REVERSED;
+        boolean finished = p.isDelivered() || PickupRules.collectedAtCounter(p) || p.getParcelStatus() == ParcelStatus.REVERSED;
         if (finished) {
             tasks.closeForParcel(company, p.getParcelId(), List.of(TaskKind.PRE_DELIVERY, TaskKind.ADDRESS_FIX, TaskKind.STORAGE_REMINDER,
                     TaskKind.FAILED_DELIVERY), null, CcCore.SYSTEM_NAME);
@@ -88,7 +89,7 @@ public class CcParcelSync {
         for (ParcelInfo pi : a.getParcels()) {
             if (!pi.isReturned() || pi.isDelivered()) continue;
             Parcel p = core.parcel(pi.getParcelId());
-            if (p == null || p.isDelivered() || p.isPickedUp()) continue;
+            if (p == null || p.isDelivered() || PickupRules.collectedAtCounter(p)) continue;
             String rider = a.getRiderInfo() == null ? "Rider" : "Rider " + CcCore.firstName(a.getRiderInfo().getRiderName());
             String reason = rider + ": " + (CcRules.blank(a.getReturnReason()) ? "couldn't deliver" : a.getReturnReason().trim());
             tasks.add(base(p, TaskKind.FAILED_DELIVERY, reason, "FAILED_DELIVERY:" + a.getAssignmentId() + ":" + p.getParcelId()));

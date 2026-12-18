@@ -1390,7 +1390,11 @@ public Parcel updateParcel(String parcelId, ParcelUpdateRequest updateRequest) {
 
         criteria.add(companyScope());
 
-        criteria.add(Criteria.where("homeDelivery").is(true));
+        // Pickup requests always go out with a rider (collect, then deliver), so they're listed for route
+        // planning even when the app didn't mark them home delivery (PICKUP_REQUESTS_BACKEND 1).
+        criteria.add(new Criteria().orOperator(
+                Criteria.where("homeDelivery").is(true),
+                Criteria.where("typeofParcel").is(ParcelTypes.PICKUP.name())));
 
         criteria.add(Criteria.where("isDelivered").is(false));
 

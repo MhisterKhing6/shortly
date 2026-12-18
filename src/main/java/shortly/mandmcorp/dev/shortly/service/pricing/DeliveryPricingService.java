@@ -24,6 +24,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import shortly.mandmcorp.dev.shortly.utils.PickupRules;
 import shortly.mandmcorp.dev.shortly.dto.request.ParcelRequest;
 import shortly.mandmcorp.dev.shortly.enums.PriceOverrideReason;
 import shortly.mandmcorp.dev.shortly.enums.UserRole;
@@ -405,15 +406,19 @@ public class DeliveryPricingService {
                     ownMin += l.getMinutes() != null ? l.getMinutes() : 0;
                 }
             }
-            int n = plan.getStopOrder().size();
+            // A pickup request's collection stop (pickup:<parcelId>) counts towards that parcel's share.
+            long n = plan.getStopOrder().stream().map(PickupRules::parcelIdOfStop).distinct().count();
             double sharedKm = Math.max(0, plan.getTotalKm() - ownKm) / n;
             double sharedMin = Math.max(0, (plan.getTotalMinutes() != null ? plan.getTotalMinutes() : 0) - ownMin) / n;
+            Map<String, double[]> shares = new HashMap<>();
             for (String stop : plan.getStopOrder()) {
                 RoutePlan.Leg l = ownLeg.get(stop);
-                double km = sharedKm + (l != null && l.getKm() != null ? l.getKm() : 0);
-                double min = sharedMin + (l != null && l.getMinutes() != null ? l.getMinutes() : 0);
-                out.put(stop, new double[] { km, min });
+                double km = l != null && l.getKm() != null ? l.getKm() : 0;
+                double min = l != null && l.getMinutes() != null ? l.getMinutes() : 0;
+                shares.merge(PickupRules.parcelIdOfStop(stop), new double[] { sharedKm + km, sharedMin + min },
+                        (x, y) -> new double[] { x[0] + y[0] - sharedKm, x[1] + y[1] - sharedMin });
             }
+            out.putAll(shares);
         }
         return out;
     }

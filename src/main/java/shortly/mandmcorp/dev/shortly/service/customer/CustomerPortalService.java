@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.extern.slf4j.Slf4j;
+import shortly.mandmcorp.dev.shortly.enums.ParcelTypes;
 import shortly.mandmcorp.dev.shortly.dto.response.CustomerViews;
 import shortly.mandmcorp.dev.shortly.dto.response.CustomerViews.CustomerParcel;
 import shortly.mandmcorp.dev.shortly.dto.response.CustomerViews.OfficeView;
@@ -359,7 +360,9 @@ public class CustomerPortalService {
         Set<String> variants = phoneVariants(phone);
         if (variants.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "phoneNumber is required");
         Criteria c = Criteria.where("recieverPhoneNumber").in(variants).and("isDelivered").is(false);
-        if (onlyOpen) c = c.and("pickedUp").ne(true).and("parcelStatus").ne(ParcelStatus.REVERSED);
+        // A pickup request collected by the rider (pickedUp) is still on its way, so it stays open.
+        if (onlyOpen) c = c.and("parcelStatus").ne(ParcelStatus.REVERSED)
+                .orOperator(Criteria.where("pickedUp").ne(true), Criteria.where("typeofParcel").is(ParcelTypes.PICKUP.name()));
         return mongoTemplate.find(new Query(c).with(Sort.by(Sort.Direction.DESC, "createdAt")).limit(50), Parcel.class);
     }
 

@@ -16,6 +16,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 
+import shortly.mandmcorp.dev.shortly.utils.PickupRules;
 import shortly.mandmcorp.dev.shortly.exceptions.FieldValidationException;
 import shortly.mandmcorp.dev.shortly.model.DeliveryAssignments;
 import shortly.mandmcorp.dev.shortly.model.Parcel;
@@ -142,7 +143,7 @@ public class CcCustomerService {
                 .and("direction").is(Direction.INBOUND).and("status").in(CallStatus.MISSED, CallStatus.AFTER_HOURS)
                 .and("createdAt").gt(now - 7 * CcRules.DAY)), CcCall.class);
         if (missed >= 2) f.add(missed + " missed calls this week");
-        double cod = parcels.stream().filter(p -> !p.isDelivered() && !p.isPickedUp()).map(CcTaskService::codOf)
+        double cod = parcels.stream().filter(p -> !p.isDelivered() && !PickupRules.collectedAtCounter(p)).map(CcTaskService::codOf)
                 .filter(Objects::nonNull).mapToDouble(Double::doubleValue).sum();
         if (cod > 0) f.add("GHS " + CcRules.money(cod) + " to collect on delivery");
         if (parcels.size() >= 5) f.add("Regular customer");
@@ -160,7 +161,7 @@ public class CcCustomerService {
 
     static String status(Parcel p) {
         if (p.isDelivered()) return "DELIVERED";
-        if (p.isPickedUp()) return "COLLECTED";
+        if (PickupRules.collectedAtCounter(p)) return "COLLECTED";
         if (p.getParcelStatus() != null && p.getParcelStatus().name().equals("REVERSED")) return "REVERSED";
         if (p.getActiveAssignmentId() != null || p.isParcelAssigned()) return "OUT_FOR_DELIVERY";
         if (p.getReturnCount() > 0) return "DELIVERY_FAILED";
