@@ -58,16 +58,31 @@ public class StoragePhotoService {
 
     public record Link(String url, long expiresAt) {}
 
+    /**
+     * The photo kind; OVERALL when none is sent. The app may send kind both in the address and as a form field,
+     * which Spring joins as "OVERALL,OVERALL", so every value given must name the same kind.
+     */
+    static PhotoKind parseKind(String kindName) {
+        if (kindName == null || kindName.isBlank()) return PhotoKind.OVERALL;
+        PhotoKind kind = null;
+        try {
+            for (String part : kindName.split(",")) {
+                if (part.isBlank()) continue;
+                PhotoKind k = PhotoKind.valueOf(part.trim().toUpperCase(java.util.Locale.ROOT));
+                if (kind != null && kind != k) throw new IllegalArgumentException("two kinds");
+                kind = k;
+            }
+        } catch (IllegalArgumentException e) {
+            throw new FieldValidationException("kind", "Choose what the photo shows.");
+        }
+        return kind == null ? PhotoKind.OVERALL : kind;
+    }
+
     public PhotoView upload(MultipartFile file, String kindName) {
         Caller c = access.require(Action.PHOTO);
         if (file == null || file.isEmpty()) throw new FieldValidationException("file", "Choose a photo.");
         if (file.getSize() > MAX_BYTES) throw new FieldValidationException("file", "The photo is larger than 5 MB.");
-        PhotoKind kind;
-        try {
-            kind = kindName == null || kindName.isBlank() ? PhotoKind.OVERALL : PhotoKind.valueOf(kindName.trim().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            throw new FieldValidationException("kind", "Choose what the photo shows.");
-        }
+        PhotoKind kind = parseKind(kindName);
         byte[] bytes;
         try {
             bytes = file.getBytes();
