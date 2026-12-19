@@ -24,7 +24,7 @@ public class CcRecordingStore {
     private final S3Client r2;
     private final String bucket;
 
-    public CcRecordingStore(S3Client r2Client, @Value("${r2.cc-bucket:mnm-storage-private}") String bucket) {
+    public CcRecordingStore(S3Client r2Client, @Value("${r2.cc-bucket:${r2.bucket:mnm-parcel-images}}") String bucket) {
         this.r2 = r2Client;
         this.bucket = bucket;
     }

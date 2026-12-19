@@ -66,10 +66,11 @@ r2:
   secret-access-key: ${R2_SECRET_ACCESS_KEY}
   bucket: ${R2_BUCKET:mnm-parcel-images}
   public-base-url: ${R2_PUBLIC_BASE_URL}
-  # Private bucket for Storage Hub photos: never public, served only through signed links.
-  storage-bucket: ${R2_STORAGE_BUCKET:mnm-storage-private}
-  # Private bucket for contact-centre call recordings and voicemail (defaults to the Storage Hub's private bucket).
-  cc-bucket: ${R2_CC_BUCKET:${R2_STORAGE_BUCKET:mnm-storage-private}}
+  # Storage Hub photos: the parcel-images bucket unless R2_STORAGE_BUCKET names another one. Stored under
+  # storage/<companyId>/<random id> and shown in the app only through 5-minute signed links.
+  storage-bucket: ${R2_STORAGE_BUCKET:${R2_BUCKET:mnm-parcel-images}}
+  # Contact-centre call recordings and voicemail (default: the same bucket as Storage Hub photos).
+  cc-bucket: ${R2_CC_BUCKET:${R2_STORAGE_BUCKET:${R2_BUCKET:mnm-parcel-images}}}
 
 jimi:
   appKey: ${JIMI_APP_KEY}

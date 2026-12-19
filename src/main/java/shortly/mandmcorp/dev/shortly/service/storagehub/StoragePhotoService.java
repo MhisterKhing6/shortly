@@ -44,7 +44,7 @@ public class StoragePhotoService {
     private final MongoTemplate mongo;
     private final StorageAccess access;
 
-    @Value("${r2.storage-bucket:mnm-storage-private}")
+    @Value("${r2.storage-bucket:${r2.bucket:mnm-parcel-images}}")
     private String bucket;
 
     public StoragePhotoService(S3Client r2Client, S3Presigner r2Presigner, MongoTemplate mongo, StorageAccess access) {
