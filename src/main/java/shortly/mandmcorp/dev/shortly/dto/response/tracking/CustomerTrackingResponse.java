@@ -15,6 +15,8 @@ import shortly.mandmcorp.dev.shortly.enums.ParcelTypes;
 @AllArgsConstructor
 public class CustomerTrackingResponse {
     private String parcelId;
+    /** {returnId, status} while the parcel goes back to its sender; null otherwise. */
+    private shortly.mandmcorp.dev.shortly.model.returns.ReturnToSender returnToSender;
     private String parcelDescription;
     private ParcelStatus parcelStatus;
     private ParcelTypes typeofParcel;

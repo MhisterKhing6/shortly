@@ -157,6 +157,22 @@ public class Parcel {
     private double parcelWeight;
     private boolean isVendorPayed;
     
+    // ---- Return to the sender (RETURNS_BACKEND_SPEC)
+    /** The parcel's return to its sender: {returnId, status}; null when there is none or it was cancelled. Kept after HANDED_OVER. */
+    private shortly.mandmcorp.dev.shortly.model.returns.ReturnToSender returnToSender;
+    /**
+     * A rider brought it back undelivered and nobody has decided yet (set on the rider's RETURNED, cleared by
+     * "Deliver again"). Null on parcels from before this field: those count as returned when returnCount > 0.
+     * Not the same as a return to the sender, and never cleared from the rider's own records.
+     */
+    private Boolean returned;
+    private Long returnedAt;
+    /** The rider's reason, copied from the assignment. */
+    private String returnedReason;
+    /** The recipient told the contact centre they don't want it (REFUSED outcome); cleared by "Deliver again". */
+    private Long refusedAt;
+    private String refusalDetail;
+
     @CreatedDate
     private Long createdAt;
 

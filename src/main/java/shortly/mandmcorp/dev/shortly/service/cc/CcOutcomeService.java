@@ -296,6 +296,13 @@ public class CcOutcomeService {
                 created.add(CcTicketService.line("TASK", t.getId(), "Reminder on " + after + " if not collected"));
             }
             case "REFUSED" -> {
+                // The parcel shows on the station's Returns page to decide on (RETURNS_BACKEND_SPEC 2.2, stage 3).
+                if (c.parcelId() != null) {
+                    mongo.updateFirst(new Query(Criteria.where("_id").is(c.parcelId())),
+                            new Update().set("refusedAt", System.currentTimeMillis())
+                                    .set("refusalDetail", CcRules.blank(i.getNotes()) ? "Refused the parcel" : i.getNotes().trim()),
+                            Parcel.class);
+                }
                 CcTicketService.Opened o = tickets.open(c.me(), new CcTicketService.NewTicket("RETURN", null,
                         "Customer refused the parcel. Start the return to the sender." + noteSuffix(i), c.parcelId(), c.customerName(), c.phone(),
                         channel(c).name(), c.officeId()), null);

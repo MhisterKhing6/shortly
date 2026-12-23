@@ -1398,6 +1398,9 @@ public Parcel updateParcel(String parcelId, ParcelUpdateRequest updateRequest) {
 
         criteria.add(Criteria.where("isDelivered").is(false));
 
+        // A parcel going back to its sender isn't delivered (RETURNS_BACKEND_SPEC 6).
+        criteria.add(shortly.mandmcorp.dev.shortly.service.returns.ReturnRules.notGoingBackCriteria());
+
         criteria.add(Criteria.where("officeId").is(officeId));
 
         query.addCriteria(new Criteria().andOperator(criteria.toArray(new Criteria[0])));
@@ -1671,6 +1674,10 @@ public Parcel updateParcel(String parcelId, ParcelUpdateRequest updateRequest) {
         Parcel parcel = parcelRepository.findById(request.getParcelId())
                 .orElseThrow(() -> new EntityNotFound("Parcel not found"));
         assertSameCompany(parcel);
+        if (shortly.mandmcorp.dev.shortly.service.returns.ReturnRules.goingBack(parcel)) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    shortly.mandmcorp.dev.shortly.service.returns.ReturnRules.goingBackMessage(parcel.getParcelId()));
+        }
 
         // Counter payment (Part L): validates, 409 if already recorded; null for old clients.
         shortly.mandmcorp.dev.shortly.model.CounterCollection collection =

@@ -46,6 +46,7 @@ import shortly.mandmcorp.dev.shortly.model.Reconcilations;
 import shortly.mandmcorp.dev.shortly.model.RiderInfo;
 import shortly.mandmcorp.dev.shortly.model.RoutePlan;
 import shortly.mandmcorp.dev.shortly.utils.PickupRules;
+import shortly.mandmcorp.dev.shortly.service.returns.ReturnRules;
 import shortly.mandmcorp.dev.shortly.enums.ParcelTypes;
 import shortly.mandmcorp.dev.shortly.model.User;
 import shortly.mandmcorp.dev.shortly.repository.DeliveryAssignmentsRepository;
@@ -265,6 +266,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
                 throw new EntityNotFound("Parcel not found: " + parcelId);
             }
             if (parcel.isDelivered()) throw conflict(parcelId + " is already delivered");
+            if (ReturnRules.goingBack(parcel)) throw conflict(ReturnRules.goingBackMessage(parcelId));
             if (parcel.getCounterPayment() != null
                     || (parcel.isPickedUp() && parcel.getTypeofParcel() != shortly.mandmcorp.dev.shortly.enums.ParcelTypes.PICKUP)) {
                 throw conflict(parcelId + " was already collected at the counter");
@@ -323,11 +325,15 @@ public class RiderServiceImplementation implements RiderServiceInterface {
                 Criteria.where("activeAssignmentId").is(null),
                 Criteria.where("activeAssignmentId").is(old != null ? old.getAssignmentId() : "__none__"));
             long claimed = mongoTemplate.updateFirst(
-                new Query(new Criteria().andOperator(Criteria.where("_id").is(parcelId), free)),
+                new Query(new Criteria().andOperator(Criteria.where("_id").is(parcelId), free, ReturnRules.notGoingBackCriteria())),
                 new Update().set("activeAssignmentId", dailyAssignmentId).set("parcelAssigned", true)
                     .set("riderId", rider.getUserId()).set("riderInfo", riderInfo),
                 Parcel.class).getModifiedCount();
-            if (claimed == 0) throw conflict(parcelId + " was just assigned by someone else; reload and try again");
+            if (claimed == 0) {
+                Parcel latest = mongoTemplate.findById(parcelId, Parcel.class);
+                if (ReturnRules.goingBack(latest)) throw conflict(ReturnRules.goingBackMessage(parcelId));
+                throw conflict(parcelId + " was just assigned by someone else; reload and try again");
+            }
 
             String confirmationCode = OtpUtil.generateOtp();
             ParcelInfo parcelInfo = toParcelInfo(parcel);
@@ -864,6 +870,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
                         .orElseThrow(() -> new EntityNotFound("Parcel not found"));
 
                     parcel.setReturnCount(parcel.getReturnCount() + 1);
+                    ReturnRules.markFailedDelivery(parcel, statusRequest.getReturnReason());
                     parcel.setDelivered(false);
                     parcel.setParcelAssigned(false);
                     parcel.setRiderId(null);
@@ -985,6 +992,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
                         .orElseThrow(() -> new EntityNotFound("Parcel not found"));
 
                     parcel.setReturnCount(parcel.getReturnCount() + 1);
+                    ReturnRules.markFailedDelivery(parcel, statusRequest.getReturnReason());
                     parcel.setDelivered(false);
                     parcel.setParcelAssigned(false);
                     parcelRepository.save(parcel);
@@ -1712,6 +1720,7 @@ public class RiderServiceImplementation implements RiderServiceInterface {
                     if (updatedParcelInfo.isReturned() != existingParcelInfo.isReturned()) {
                         if (updatedParcelInfo.isReturned() && !existingParcelInfo.isReturned()) {
                             parcel.setReturnCount(parcel.getReturnCount() + 1);
+                            ReturnRules.markFailedDelivery(parcel, assignment.getReturnReason());
                             parcel.setParcelAssigned(false);
                         }
                     }

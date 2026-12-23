@@ -174,6 +174,11 @@ public class IndexInitializer implements ApplicationRunner {
         ensure("cc_phone_lines", new Index().on("number", Sort.Direction.ASC).unique().named("number_unique"));
         ensure("cc_phone_lines", compound("company_office_idx", "companyId", "officeId"));
         ensure("cc_provider_events", new Index().on("receivedAt", Sort.Direction.ASC).expire(Duration.ofDays(30)).named("ttl_30d"));
+        // Returns to the sender: one open return per parcel
+        ensure("parcel_returns", new Index().on("openParcelId", Sort.Direction.ASC).unique().sparse().named("open_parcel_unique"));
+        ensure("parcel_returns", compound("company_from_idx", "companyId", "fromOfficeId", "startedAt"));
+        ensure("parcel_returns", compound("company_to_idx", "companyId", "toOfficeId", "startedAt"));
+        ensure("parcelss", compound("returns_candidates_idx", "companyId", "officeId", "isDelivered", "returnCount"));
     }
 
     private static Index compound(String name, String... fields) {

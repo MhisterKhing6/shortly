@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.extern.slf4j.Slf4j;
+import shortly.mandmcorp.dev.shortly.service.returns.ReturnRules;
 import shortly.mandmcorp.dev.shortly.enums.ParcelTypes;
 import shortly.mandmcorp.dev.shortly.dto.response.CustomerViews;
 import shortly.mandmcorp.dev.shortly.dto.response.CustomerViews.CustomerParcel;
@@ -121,6 +122,7 @@ public class CustomerPortalService {
                 .deliveryBooked(p.getCustomerDeliveryRequestId() != null)
                 .scheduledDeliveryDate(p.getScheduledDeliveryDate()).scheduledDeliveryTime(p.getScheduledDeliveryTime())
                 .createdAt(p.getCreatedAt()).updatedAt(p.getUpdatedAt())
+                .returnToSender(p.getReturnToSender())
                 .riderInfo(outForDelivery && p.getRiderInfo() != null
                         ? new CustomerViews.RiderView(p.getRiderInfo().getRiderName(), p.getRiderInfo().getRiderPhoneNumber()) : null)
                 .office(officeView(office))
@@ -330,6 +332,7 @@ public class CustomerPortalService {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Parcel " + id + " isn't for this phone number");
             }
             if (p.isDelivered()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Parcel " + id + " is already delivered");
+            if (ReturnRules.goingBack(p)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Parcel " + id + " is going back to the sender");
             if (p.isPickedUp() || p.getCounterPayment() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Parcel " + id + " was already collected");
             if (p.getParcelStatus() == ParcelStatus.REVERSED) throw new ResponseStatusException(HttpStatus.CONFLICT, "Parcel " + id + " was returned to the sender");
             if (p.getActiveAssignmentId() != null || p.isParcelAssigned()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Parcel " + id + " is already out for delivery");

@@ -71,4 +71,9 @@ public class CounterCollection {
 
     private String recordedById;
     private String recordedByName;
+
+    /** What the money was for: null = a counter pickup; RETURN = a return fee paid by the sender at handover. */
+    private String source;
+    /** The return whose fee this is (source RETURN). */
+    private String returnId;
 }

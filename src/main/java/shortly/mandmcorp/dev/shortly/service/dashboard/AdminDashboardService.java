@@ -275,7 +275,9 @@ public class AdminDashboardService {
         long readyForDelivery = countByCriteria(
                 parcelCriteria(officeId, start, end,
                         Criteria.where("isParcelAssigned").is(false),
-                        Criteria.where("isDelivered").is(false)), Parcel.class);
+                        Criteria.where("isDelivered").is(false),
+                        // going back to the sender isn't "waiting at the station" (RETURNS_BACKEND_SPEC 6)
+                        shortly.mandmcorp.dev.shortly.service.returns.ReturnRules.notGoingBackCriteria()), Parcel.class);
         long assigned = countByCriteria(
                 parcelCriteria(officeId, start, end,
                         Criteria.where("isParcelAssigned").is(true),

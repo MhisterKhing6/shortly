@@ -73,6 +73,8 @@ public final class CustomerViews {
         /** Paid online when the customer booked delivery. */
         private Double deliveryPrepaidAmount;
         private boolean deliveryBooked;
+        /** {returnId, status} while the parcel goes back to its sender (and after it was handed over); null otherwise. */
+        private shortly.mandmcorp.dev.shortly.model.returns.ReturnToSender returnToSender;
         private String scheduledDeliveryDate;
         private String scheduledDeliveryTime;
         private Long createdAt;

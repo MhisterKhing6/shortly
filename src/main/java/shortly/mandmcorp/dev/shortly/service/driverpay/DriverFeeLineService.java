@@ -151,6 +151,29 @@ public class DriverFeeLineService {
                 DriverAssignment.class);
     }
 
+    /**
+     * Parcel handed back to its sender (RETURNS_BACKEND_SPEC 7): the driver who brought it in is paid once, for
+     * that first trip. WAITING, NOT_PAYABLE (failed delivery) and legacy lines become READY with
+     * readyReason RETURNED_TO_SENDER; PAID stays PAID and ON_HOLD stays on hold (it is READY when released).
+     * Never creates a line.
+     */
+    public long markReturnedToSender(String parcelId, long closedAt) {
+        Query q = new Query(Criteria.where("parcelId").is(parcelId).orOperator(
+                Criteria.where("state").in(DriverFeeState.WAITING, DriverFeeState.NOT_PAYABLE),
+                Criteria.where("state").exists(false).and("payed").is(false)));
+        long n = mongoTemplate.updateMulti(q, new Update()
+                .set("state", DriverFeeState.READY)
+                .set("readyAt", closedAt)
+                .set("readyReason", "RETURNED_TO_SENDER")
+                .set("payed", false), DriverAssignment.class).getModifiedCount();
+        mongoTemplate.updateMulti(new Query(Criteria.where("parcelId").is(parcelId).and("state").is(DriverFeeState.ON_HOLD)
+                        .and("stateBeforeHold").in(DriverFeeState.WAITING, DriverFeeState.NOT_PAYABLE)),
+                new Update().set("stateBeforeHold", DriverFeeState.READY).set("readyAt", closedAt).set("readyReason", "RETURNED_TO_SENDER"),
+                DriverAssignment.class);
+        if (n > 0) log.info("Driver fee for parcel {} is READY (returned to sender)", parcelId);
+        return n;
+    }
+
     /** Parcel returned to sender or cancelled: unpaid lines become NOT_PAYABLE. */
     public void markNotPayable(String parcelId) {
         Query q = new Query(Criteria.where("parcelId").is(parcelId)

@@ -58,6 +58,17 @@ public class CcParcelSync {
         }
     }
 
+    /** A return to the sender started: the parcel's open calls to the recipient are closed (RETURNS stage 3). */
+    @EventListener
+    public void onReturnStarted(shortly.mandmcorp.dev.shortly.service.returns.ReturnService.ReturnStarted e) {
+        try {
+            if (e.parcelId() == null || !enabled(e.companyId())) return;
+            tasks.close(Criteria.where("companyId").is(e.companyId()).and("parcelId").is(e.parcelId()), CcCore.SYSTEM_NAME);
+        } catch (RuntimeException ex) {
+            log.warn("Closing contact centre work for returning parcel {} failed: {}", e.parcelId(), ex.getMessage());
+        }
+    }
+
     boolean enabled(String companyId) {
         return ModuleAccess.products(companyId == null ? null : products.products(companyId)).contains(AppModule.CONTACT_CENTRE);
     }

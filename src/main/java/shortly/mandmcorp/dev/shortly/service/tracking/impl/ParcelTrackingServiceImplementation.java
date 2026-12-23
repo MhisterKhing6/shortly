@@ -121,6 +121,7 @@ public class ParcelTrackingServiceImplementation implements ParcelTrackingServic
                 .office(view.getOffice())
                 .parcel(view)
                 .parcelId(parcel.getParcelId())
+                .returnToSender(parcel.getReturnToSender())
                 .parcelStatus(parcel.getParcelStatus())
                 .typeofParcel(parcel.getTypeofParcel())
                 .isDelivered(parcel.isDelivered())
@@ -140,6 +141,7 @@ public class ParcelTrackingServiceImplementation implements ParcelTrackingServic
     private CustomerTrackingResponse mapToCustomerResponse(Parcel parcel) {
         return CustomerTrackingResponse.builder()
                 .parcelId(parcel.getParcelId())
+                .returnToSender(parcel.getReturnToSender())
                 .parcelDescription(parcel.getParcelDescription())
                 .parcelStatus(parcel.getParcelStatus())
                 .typeofParcel(parcel.getTypeofParcel())
@@ -158,6 +160,7 @@ public class ParcelTrackingServiceImplementation implements ParcelTrackingServic
     private RiderTrackingResponse mapToRiderResponse(Parcel parcel) {
         return RiderTrackingResponse.builder()
                 .parcelId(parcel.getParcelId())
+                .returnToSender(parcel.getReturnToSender())
                 .parcelDescription(parcel.getParcelDescription())
                 .parcelStatus(parcel.getParcelStatus())
                 .typeofParcel(parcel.getTypeofParcel())
@@ -187,6 +190,7 @@ public class ParcelTrackingServiceImplementation implements ParcelTrackingServic
     private FrontdeskTrackingResponse mapToFrontdeskResponse(Parcel parcel) {
         return FrontdeskTrackingResponse.builder()
                 .parcelId(parcel.getParcelId())
+                .returnToSender(parcel.getReturnToSender())
                 .parcelDescription(parcel.getParcelDescription())
                 .parcelStatus(parcel.getParcelStatus())
                 .typeofParcel(parcel.getTypeofParcel())
@@ -219,6 +223,7 @@ public class ParcelTrackingServiceImplementation implements ParcelTrackingServic
     private AdminTrackingResponse mapToAdminResponse(Parcel parcel) {
         return AdminTrackingResponse.builder()
                 .parcelId(parcel.getParcelId())
+                .returnToSender(parcel.getReturnToSender())
                 .parcelDescription(parcel.getParcelDescription())
                 .parcelStatus(parcel.getParcelStatus())
                 .typeofParcel(parcel.getTypeofParcel())

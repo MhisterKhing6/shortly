@@ -45,6 +45,38 @@ public class BulkSmsService {
     private final MNotifyConfig mNotifyConfig;
     private final WebClient webClient;
 
+    /**
+     * One plain text to one number, sent now (not @Async), for messages whose step records whether it went out
+     * (return to sender, RETURNS_BACKEND_SPEC 8). True when MNotify accepted it; never throws. No role check:
+     * the caller's own endpoint decides who may trigger it.
+     */
+    public boolean sendText(String phoneNumber, String message) {
+        String to = normalise(phoneNumber);
+        if (to == null || message == null || message.isBlank()) return false;
+        Map<String, Object> body = new HashMap<>();
+        body.put("recipient", List.of(to));
+        body.put("sender", mNotifyConfig.getSender());
+        body.put("message", message.trim());
+        body.put("is_schedule", false);
+        body.put("schedule_date", "");
+        try {
+            Map<String, Object> provider = webClient.post()
+                    .uri(mNotifyConfig.getBaseUrl() + "/quick?key=" + mNotifyConfig.getAccessKey())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .bodyValue(body)
+                    .retrieve()
+                    .bodyToMono(JSON_MAP)
+                    .block(java.time.Duration.ofSeconds(20));
+            boolean ok = provider != null && "success".equalsIgnoreCase(str(provider.get("status")));
+            if (!ok) log.warn("MNotify did not accept a text: {}", provider);
+            return ok;
+        } catch (Exception e) {
+            log.warn("Text to the SMS provider failed: {}", e.getMessage());
+            return false;
+        }
+    }
+
     @PreAuthorize("hasRole('ADMIN') or hasRole('MANAGER') or hasRole('CALLCENTER')")
     public BulkSmsResponse send(BulkSmsRequest request) {
         String message = request.getMessage().trim();
